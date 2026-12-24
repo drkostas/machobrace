@@ -35,3 +35,8 @@ it("finds the minutes that the sets do not explain", () => {
   expect(fixedMinutes([workout(1, 42, [{ title: "Bench Press (Barbell)", sets }])], defaultRules)).toMatchObject({ minutes: 12, workouts: 1 });
   expect(fixedMinutes([], defaultRules).minutes).toBe(0);
 });
+
+it("forgets the weights of an older gym", () => {
+  const days = [54.4, 50, 50, 50, 50, 55].map((kg, i) => workout(i + 1, 40, [{ title: "Bench Press (Barbell)", sets: [set(kg, 10)] }]));
+  expect(readLog(days, settings).exercises.get("Bench Press")!.weights).toEqual([50, 55]);
+});
