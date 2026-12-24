@@ -19,14 +19,18 @@ export interface IWorkoutTimeEstimateTimers {
 }
 
 
-const secondsPerRep = 7;
+// How long a set takes. `prepare` is the time to get ready for it.
+export interface IWorkoutPace {
+  secondsPerRep: number;
+  prepareSeconds: number;
+}
 
-const prepareSeconds = 20;
+export const WorkoutTimeEstimate_defaultPace: IWorkoutPace = { secondsPerRep: 7, prepareSeconds: 20 };
 
 
-function setWorkMs(set: IWorkoutTimeEstimateSet, isUnilateral: boolean | undefined): number {
-  const prepare = set.auto ? 0 : prepareSeconds;
-  const sideWork = set.setTimer != null ? set.setTimer : (set.reps ?? 0) * secondsPerRep;
+function setWorkMs(set: IWorkoutTimeEstimateSet, isUnilateral: boolean | undefined, pace: IWorkoutPace): number {
+  const prepare = set.auto ? 0 : pace.prepareSeconds;
+  const sideWork = set.setTimer != null ? set.setTimer : (set.reps ?? 0) * pace.secondsPerRep;
   const sides = isUnilateral ? 2 : 1;
   return (prepare + sideWork * sides) * 1000;
 }
@@ -40,23 +44,25 @@ export interface IWorkoutTimeEstimateParts {
 
 export function WorkoutTimeEstimate_dayMs(
   exercises: IWorkoutTimeEstimateExercise[],
-  timers: IWorkoutTimeEstimateTimers
+  timers: IWorkoutTimeEstimateTimers,
+  pace: IWorkoutPace = WorkoutTimeEstimate_defaultPace
 ): number {
-  const parts = WorkoutTimeEstimate_dayParts(exercises, timers);
+  const parts = WorkoutTimeEstimate_dayParts(exercises, timers, pace);
   return parts.workMs + parts.restMs;
 }
 
 
 export function WorkoutTimeEstimate_dayParts(
   exercises: IWorkoutTimeEstimateExercise[],
-  timers: IWorkoutTimeEstimateTimers
+  timers: IWorkoutTimeEstimateTimers,
+  pace: IWorkoutPace = WorkoutTimeEstimate_defaultPace
 ): IWorkoutTimeEstimateParts {
   let workMs = 0;
   let restMs = 0;
   for (const exercise of exercises) {
     const rest = defaultRest(exercise, timers);
     for (const set of exercise.sets) {
-      workMs += setWorkMs(set, exercise.isUnilateral);
+      workMs += setWorkMs(set, exercise.isUnilateral, pace);
       restMs += (set.timer ?? rest) * 1000;
     }
   }

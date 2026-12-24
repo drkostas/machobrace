@@ -1,0 +1,39 @@
+# machobrace
+
+machobrace plans a gym week. It starts from a known program and changes it until it fits your days, your minutes and your wishes.
+
+You can ask for more work on some muscles, name exercises that must never share a day, exclude or require an exercise, and block leg work on a day with a hard run. When a day is lost, it plans the remaining days again around the sets that are already done.
+
+```ts
+import { planWeek } from "machobrace";
+
+const result = await planWeek({
+  program: "phul",
+  days: [{ minutes: 60 }, { minutes: 60, noLegs: true }, { minutes: 45 }, { minutes: 60 }],
+  more: ["sideDelts"],
+  apart: [["Bench Press", "Overhead Press"]],
+});
+if (result.ok) console.log(result.plan.text, result.plan.short);
+```
+
+`plan.short` lists every muscle that stays below its goal because the time is not enough. When two wishes cannot both be met, `result.conflicts` names them.
+
+## How it works
+
+1. Every exercise of the program has a place in the week. The place keeps its exercise, gets one that trains the same muscles, or stays empty when the time is short.
+2. A solver compares the possible weeks and returns the one with the lowest cost. The numbers behind the cost are in `src/planner/rules.ts`, and each of them can be changed for one call.
+3. The finished week is counted again by the code of Liftosaur, which is separate from the solver.
+
+`src/hevy` reads workouts from Hevy, so that the planner prefers the exercises you already do, learns how long your workouts take and suggests a weight to start with.
+
+## Where it comes from
+
+The exercise data, the program library, the program language, the set targets and the time estimate come from [Liftosaur](https://github.com/astashov/liftosaur). See `NOTICE.md`. The solver is [HiGHS](https://highs.dev).
+
+This is planning software and not medical advice.
+
+## Licence
+
+GNU Affero General Public License, version 3. If you offer a changed version to other people, also over a network, you must give them its source.
+
+Training with it feels slower at first, and then every stat grows twice as fast.

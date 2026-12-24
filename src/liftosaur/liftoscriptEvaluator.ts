@@ -1,6 +1,7 @@
 import { SyntaxNode } from "@lezer/common";
 import { ILiftoscriptErrorDetails } from "./syntaxErrorTypes";
-import { IScriptBindings, IScriptFnContext } from "./models/progress";
+import { IScriptFnContext } from "./models/progress";
+import type { IScriptBindings } from "./liftoscriptFns";
 import { LiftoscriptSetWrites_canWrite } from "./models/liftoscriptSetWrites";
 import { IScriptFunctionTable, IScriptFnName, IScriptStaticType, LiftoscriptFns_isFnName, LiftoscriptFns_arity, LiftoscriptFns_argSignature, LiftoscriptFns_isValidArg, LiftoscriptFns_acceptsTypeAt, LiftoscriptFns_bindingStaticType, LiftoscriptFns_writableWarmupBindings, liftoscriptGapAwareFnNames } from "./liftoscriptFns";
 import { ILiftoscriptDashboardBindings, ILiftoscriptEnvironment, ILiftoscriptExecution, LiftoscriptEnvironment_of } from "./liftoscriptEnvironment";

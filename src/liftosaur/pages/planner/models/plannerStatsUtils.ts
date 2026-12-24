@@ -5,7 +5,7 @@ import { IScreenMuscle, ISettings } from "../../../types";
 import { PlannerProgramExercise_sets } from "./plannerProgramExercise";
 import { Weight_build } from "../../../models/weight";
 import { Muscle_getAvailableMuscleGroups } from "../../../models/muscle";
-import { IWorkoutTimeEstimateSet, WorkoutTimeEstimate_dayMs } from "../../../models/workoutTimeEstimate";
+import { IWorkoutPace, IWorkoutTimeEstimateSet, WorkoutTimeEstimate_dayMs } from "../../../models/workoutTimeEstimate";
 
 
 type IResultsSetSplit = Omit<ISetResults, "total" | "strength" | "hypertrophy" | "muscleGroup" | "volume">;
@@ -14,7 +14,8 @@ type IResultsSetSplit = Omit<ISetResults, "total" | "strength" | "hypertrophy" |
 export function PlannerStatsUtils_dayApproxTimeMs(
   exercises: IPlannerProgramExercise[],
   restTimer: number,
-  settings: ISettings
+  settings: ISettings,
+  pace?: IWorkoutPace
 ): number {
   const estimateExercises = exercises
     .filter((e) => !e.notused)
@@ -31,7 +32,7 @@ export function PlannerStatsUtils_dayApproxTimeMs(
   return WorkoutTimeEstimate_dayMs(estimateExercises, {
     rest: restTimer,
     superset: settings.timers.superset ?? undefined,
-  });
+  }, pace);
 }
 
 
