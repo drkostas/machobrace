@@ -1,7 +1,7 @@
 import { Exercise_getIsUnilateral, Exercise_toKey, Exercise_onerm } from "./exercise";
 import { ScriptRunner } from "../parser";
-import { Dialog_alert } from "../utils/dialog";
-import { IScriptBindings, Progress_getEntryId, Progress_runUpdateScriptForEntry, Progress_createScriptBindings, Progress_createScriptFunctions, Progress_getDayData, Progress_scriptExerciseContext } from "./progress";
+import type { IScriptBindings } from "../liftoscriptFns";
+import { Progress_getEntryId, Progress_runUpdateScriptForEntry, Progress_createScriptBindings, Progress_createScriptFunctions, Progress_getDayData, Progress_scriptExerciseContext } from "./progress";
 import { IEither } from "../utils/types";
 import { Weight_eq, Weight_roundTo005 } from "./weight";
 import { UidFactory_generateUid } from "../utils/generator";
@@ -352,7 +352,7 @@ export function Program_runAllFinishDayScripts(
           if (onError) {
             onError(message);
           } else {
-            Dialog_alert(message);
+            throw new Error(message);
           }
         }
       }

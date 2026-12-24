@@ -5,17 +5,13 @@ import { ILiftoscriptExecution, LiftoscriptEnvironment_of } from "./liftoscriptE
 import { Weight_build } from "./models/weight";
 import { IUnit, IWeight, IProgramState, IPercentage, IDayData, IExerciseType, ISettings } from "./types";
 import type { Tree } from "@lezer/common";
-import RB from "rollbar";
 import { IProgramMode } from "./models/program";
 import { IAssignmentOp, ILiftoscriptEvaluatorUpdate, ILiftoscriptScalar } from "./liftoscriptEvaluator";
-import { Dialog_alert } from "./utils/dialog";
 import memoize from "micro-memoize";
 
 
-declare let Rollbar: RB;
 
 
-const lastAlertDisplayedTs: Partial<Record<string, number>> = {};
 
 
 const parseLiftoscript = memoize((script: string): Tree => LiftoscriptParser.parse(script), { maxSize: 200 });
@@ -240,13 +236,7 @@ export class ScriptRunner {
       value = cb();
     } catch (e) {
       if (!disabled && e instanceof LiftoscriptSyntaxError) {
-        const lastAlertTs = lastAlertDisplayedTs[e.message];
-        console.error(e);
-        if (lastAlertTs == null || lastAlertTs < Date.now() - 1000 * 60 * 1) {
-          Dialog_alert(errorMsg(e));
-          this.reportError("Error during Liftoscript execution", e);
-          lastAlertDisplayedTs[e.message] = Date.now();
-        }
+        console.error(errorMsg(e), e);
         value = defaultValue;
       } else {
         throw e;
@@ -324,15 +314,5 @@ export class ScriptRunner {
     } else {
       return result;
     }
-  }
-
-  private static reportError(msg: string, error?: Error): void {
-    if (typeof Rollbar === "undefined") {
-      return;
-    }
-    const payload = {
-      error: error ? { message: error.message, name: error.name, stack: error.stack } : undefined,
-    };
-    Rollbar.error(msg, payload);
   }
 }

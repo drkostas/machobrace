@@ -1,7 +1,6 @@
 import { PlannerProgram_generateFullText, PlannerProgram_topLineItems, PlannerProgram_groupedTopLines, PlannerProgram_compact } from "../pages/planner/models/plannerProgram";
 import { IDayData, IPercentage, IPlannerProgram, IPlannerProgramDay, IPlannerProgramWeek, ISettings, IWeight } from "../types";
 import { n } from "../utils/math";
-import { Dialog_alert } from "../utils/dialog";
 import { ObjectUtils_isEqual, ObjectUtils_entries, ObjectUtils_keys } from "../utils/object";
 import { Weight_eqNull, Weight_eq, Weight_zero, Weight_print, Weight_buildPct, Weight_printNull } from "./weight";
 import { PlannerProgramExercise_currentEvaluatedSetVariationIndex, PlannerProgramExercise_getOnlyChangedState, PlannerProgramExercise_getProgressScript, PlannerProgramExercise_getState, PlannerProgramExercise_getStateMetadata, PlannerProgramExercise_getUpdateScript, PlannerProgramExercise_sets, PlannerProgramExercise_warmups } from "../pages/planner/models/plannerProgramExercise";
@@ -411,9 +410,7 @@ export class ProgramToPlanner {
     if (this.program.errors.length > 0) {
       const error = this.program.errors[0];
       const msg = `There's an error during evaluating a program, week ${error.dayData.week}, day: ${error.dayData.dayInWeek}. Please fix it to proceed.\n\n${error.error.toString()}`;
-      console.log(PlannerProgram_generateFullText(plannerProgram.weeks));
-      Dialog_alert(msg);
-      throw error.error;
+      throw new Error(msg, { cause: error.error });
     }
     const topLineMap = PlannerProgram_topLineItems(plannerProgram, this.settings);
     let groupedTopLineMap = PlannerProgram_groupedTopLines(topLineMap);
