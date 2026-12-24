@@ -11,12 +11,13 @@ export interface HevyWorkout {
   exercises: { title: string; sets: { type?: string; weight_kg: number | null; reps: number | null }[] }[];
 }
 
-export interface LoggedExercise { name: string; hevyTitle: string; times: number; last: string; sets: { kg: number; reps: number }[]; weights: number[] }
+export interface LoggedExercise { name: string; hevyTitle: string; times: number; last: string; sets: { kg: number; reps: number }[]; /** From the last five workouts with it, because an older gym can have other weights. */ weights: number[] }
 
 const working = (e: HevyWorkout["exercises"][number]) => e.sets.filter((s) => s.type !== "warmup" && s.reps);
 
 /** What the user trained, by the planner's exercise names. Titles that share a name keep the most recent one. */
 export function readLog(workouts: HevyWorkout[], settings: ISettings): { exercises: Map<string, LoggedExercise>; unknown: string[] } {
+  const recent = new Map<string, number[][]>();
   const exercises = new Map<string, LoggedExercise>(), unknown = new Set<string>();
   for (const w of [...workouts].sort((a, b) => a.start_time.localeCompare(b.start_time))) {
     for (const e of w.exercises) {
@@ -24,8 +25,9 @@ export function readLog(workouts: HevyWorkout[], settings: ISettings): { exercis
       if (!name) { unknown.add(e.title); continue; }
       if (!sets.length) continue;
       const old = exercises.get(name);
-      const same = old?.hevyTitle === e.title;
-      exercises.set(name, { name, hevyTitle: e.title, times: (old?.times ?? 0) + 1, last: w.start_time.slice(0, 10), sets, weights: [...new Set([...(same ? old!.weights : []), ...sets.map((s) => s.kg)])].sort((a, b) => a - b) });
+      const used = [...(old?.hevyTitle === e.title ? recent.get(name)! : []), sets.map((x) => x.kg)].slice(-5);
+      recent.set(name, used);
+      exercises.set(name, { name, hevyTitle: e.title, times: (old?.times ?? 0) + 1, last: w.start_time.slice(0, 10), sets, weights: [...new Set(used.flat())].sort((a, b) => a - b) });
     }
   }
   return { exercises, unknown: [...unknown] };
