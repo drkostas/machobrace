@@ -11,24 +11,34 @@ export interface HevyWorkout {
   exercises: { title: string; sets: { type?: string; weight_kg: number | null; reps: number | null }[] }[];
 }
 
-export interface LoggedExercise { name: string; hevyTitle: string; times: number; last: string; sets: { kg: number; reps: number }[]; /** From the last five workouts with it, because an older gym can have other weights. */ weights: number[] }
+export interface LoggedExercise { name: string; hevyTitle: string; times: number; last: string; sets: { kg: number; reps: number }[]; /** The weights that this gym has for it, from the last months. */ weights: number[] }
 
 const working = (e: HevyWorkout["exercises"][number]) => e.sets.filter((s) => s.type !== "warmup" && s.reps);
 
-/** What the user trained, by the planner's exercise names. Titles that share a name keep the most recent one. */
-export function readLog(workouts: HevyWorkout[], settings: ISettings): { exercises: Map<string, LoggedExercise>; unknown: string[] } {
-  const recent = new Map<string, number[][]>();
+const days = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 86_400_000;
+
+/**
+ * What the user trained, by the planner's exercise names. Titles that share a name keep the most recent one.
+ * The weights come from the last 180 days, because an older gym can have others, and warm-up weights are left out.
+ */
+export function readLog(workouts: HevyWorkout[], settings: ISettings, recentDays = 180): { exercises: Map<string, LoggedExercise>; unknown: string[] } {
+  const sorted = [...workouts].sort((a, b) => a.start_time.localeCompare(b.start_time)), latest = sorted.at(-1)?.start_time ?? "";
+  const used = new Map<string, { last: string; kgs: number[] }>();
   const exercises = new Map<string, LoggedExercise>(), unknown = new Set<string>();
-  for (const w of [...workouts].sort((a, b) => a.start_time.localeCompare(b.start_time))) {
+  for (const w of sorted) {
     for (const e of w.exercises) {
       const name = plannerName(e.title, settings), sets = working(e).map((s) => ({ kg: s.weight_kg ?? 0, reps: s.reps! }));
       if (!name) { unknown.add(e.title); continue; }
       if (!sets.length) continue;
-      const old = exercises.get(name);
-      const used = [...(old?.hevyTitle === e.title ? recent.get(name)! : []), sets.map((x) => x.kg)].slice(-5);
-      recent.set(name, used);
-      exercises.set(name, { name, hevyTitle: e.title, times: (old?.times ?? 0) + 1, last: w.start_time.slice(0, 10), sets, weights: [...new Set(used.flat())].sort((a, b) => a - b) });
+      // Two titles can share one name and still be two machines, so the weights belong to the title.
+      const before = used.get(e.title), date = w.start_time.slice(0, 10);
+      used.set(e.title, { last: date, kgs: [...(before && days(before.last, latest) <= recentDays ? before.kgs : []), ...sets.map((x) => x.kg)] });
+      exercises.set(name, { name, hevyTitle: e.title, times: (exercises.get(name)?.times ?? 0) + 1, last: date, sets, weights: [] });
     }
+  }
+  for (const e of exercises.values()) {
+    const all = used.get(e.hevyTitle)!.kgs, heaviest = Math.max(...all);
+    e.weights = gymWeights(all.filter((x) => x >= 0.6 * heaviest));
   }
   return { exercises, unknown: [...unknown] };
 }
@@ -49,17 +59,40 @@ export function fixedMinutes(workouts: HevyWorkout[], rules: Rules, rest = 90): 
 }
 
 /**
- * A weight for the planned repetitions, from the best set of the last workout with this exercise.
- * Two repetitions stay in reserve. The result is a weight the user has already used, or at most one step above the heaviest of the last workout.
+ * The weights that a gym really has, from logged ones in the order of time. Two logged weights that are almost equal,
+ * such as 23.8 and 24, are the same dumbbell or the same plate. The one used most stays, and the latest when they are even.
  */
-export function startWeight(line: Line, logged: LoggedExercise | undefined, step = 2.5): number | null {
-  if (!logged || logged.sets.every((s) => !s.kg)) return null;
+export function gymWeights(logged: number[]): number[] {
+  const count = new Map<number, { times: number; last: number }>();
+  logged.forEach((kg, i) => { if (kg > 0) count.set(kg, { times: (count.get(kg)?.times ?? 0) + 1, last: i }); });
+  const kept: number[] = [];
+  for (const [kg] of [...count].sort(([, a], [, b]) => b.times - a.times || b.last - a.last)) if (!kept.some((x) => sameWeight(x, kg))) kept.push(kg);
+  return kept.sort((a, b) => a - b);
+}
+
+/** True when two numbers mean the same real weight. */
+export const sameWeight = (a: number, b: number) => Math.abs(a - b) <= Math.min(1, 0.025 * Math.max(a, b));
+
+export interface StartWeight {
+  kg: number;
+  /** The planner knows no weight of this gym above `kg`, and the user is ready for the next one. */
+  next: boolean;
+}
+
+/**
+ * A weight for the planned repetitions, from the best set of the last workout with this exercise, with two repetitions in reserve.
+ * It is always a weight that the user has logged. `step` is given only when the steps are sure, as with a barbell or dumbbells.
+ */
+export function startWeight(line: Line, logged: LoggedExercise | undefined, step?: number): StartWeight | null {
+  if (!logged || !logged.weights.length) return null;
   const formula = "rts";
   const max = Math.max(...logged.sets.map((s) => Weight_getOneRepMax(Weight_build(s.kg, "kg"), s.reps, formula).value));
   const wanted = max * Weight_rpeMultiplier(line.reps, 8, formula);
-  const top = Math.max(...logged.sets.map((x) => x.kg)) + step;
-  const choices = [...logged.weights.filter((x) => x > 0 && x <= top), top];
-  const near = choices.reduce((a, b) => (Math.abs(b - wanted) < Math.abs(a - wanted) ? b : a));
-  const kg = Math.abs(near - wanted) <= step ? near : near + Math.trunc((wanted - near) / step) * step;
-  return Math.round(Math.min(kg, top) * 10) / 10;
+  const heaviest = Math.max(...logged.sets.map((x) => x.kg));
+  const lower = logged.weights.filter((x) => x <= heaviest || sameWeight(x, heaviest));
+  const higher = step ? heaviest + step : logged.weights.find((x) => x > heaviest && !sameWeight(x, heaviest));
+  const closest = (list: number[]) => list.reduce((a, b) => (Math.abs(b - wanted) < Math.abs(a - wanted) ? b : a));
+  if (higher) return { kg: closest([...lower, higher]), next: false };
+  const kg = closest(lower);
+  return { kg, next: sameWeight(kg, heaviest) && wanted > 1.04 * heaviest };
 }

@@ -58,6 +58,22 @@ describe("wishes", () => {
     expect(p.days[1]!.exercises).toEqual([]);
     for (const m of ["quadriceps", "hamstrings", "chest", "lats"]) expect(p.check.muscles[m]!.sets, m).toBeGreaterThanOrEqual(4);
   }, 90_000);
+  it("uses only the exercises of the user, and never the squat with the leg press", async () => {
+    const known = ["Bench Press", "Incline Bench Press", "Bent Over Row", "Lat Pulldown", "Shoulder Press", "Lateral Raise", "Bicep Curl", "Triceps Pushdown", "Squat", "Leg Press", "Romanian Deadlift, Barbell", "Seated Leg Curl", "Seated Calf Raise", "Cable Crunch"];
+    const extra = known.map((name) => ({ name, sets: 3, reps: 8, rest: 90 }));
+    const p = await plan({ days: base.days.map(() => ({ minutes: 45 })), known, onlyKnown: true, extra, rest: 90, apart: [["Leg Press", "Squat"]], goals: { biceps: 9 }, more: ["biceps"] });
+    for (const d of p.days) {
+      for (const e of d.exercises) { expect(known).toContain(e.name); expect(e.rest).toBe(90); }
+      expect(d.exercises.filter((e) => ["Leg Press", "Squat"].includes(e.name)).length).toBeLessThanOrEqual(1);
+    }
+    for (const d of p.check.days) expect(d.minutes).toBeLessThanOrEqual(45.01);
+    expect(p.check.muscles.biceps!.sets).toBeGreaterThanOrEqual(8);
+  }, 90_000);
+  it("takes another solver", async () => {
+    let seen = "";
+    await expect(planWeek({ ...base, solver: async (problem) => { seen = problem; return null; } })).resolves.toMatchObject({ ok: false });
+    expect(seen).toMatch(/^Minimize/);
+  });
   it("says which wishes do not fit together", async () => {
     const r = await planWeek({ ...base, always: ["Squat"], never: ["Squat"] }).catch((e: Error) => e);
     expect(r instanceof Error || !r.ok).toBe(true);

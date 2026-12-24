@@ -39,14 +39,22 @@ function text(terms: Term[]): string {
 
 export interface Answer { proven: boolean; cost: number; value: (variable: string) => number }
 
-/** The best answer found within the time, or null when no answer exists. */
-export async function solve(model: Model, seconds: number): Promise<Answer | null> {
-  const highs = await loadHighs(); // a new instance each time, because a used one can keep the state of an earlier problem
-  const r = highs.solve(model.toString(), { time_limit: seconds, mip_rel_gap: 0.005, mip_abs_gap: 2, output_flag: false });
-  const columns = r.Columns as Record<string, { Primal?: number }>;
-  const value = (v: string) => columns[v]?.Primal ?? 0;
+/** Solves a problem in the LP text format. `values` holds the variables that are not zero, and null means that no answer exists. */
+export type Solver = (problem: string, seconds: number) => Promise<{ proven: boolean; cost: number; values: Record<string, number> } | null>;
+
+export const highs: Solver = async (problem, seconds) => {
+  const solver = await loadHighs(); // a new instance each time, because a used one can keep the state of an earlier problem
+  const r = solver.solve(problem, { time_limit: seconds, mip_rel_gap: 0.005, mip_abs_gap: 2, output_flag: false });
   if (r.Status === "Infeasible") return null;
   if (r.Status !== "Optimal" && r.Status !== "Time limit reached") throw new Error(`The solver stopped with the status "${r.Status}".`);
-  if (!Object.values(columns).some((c) => (c.Primal ?? 0) > 0.5)) throw new Error("The solver found no week in the given time.");
-  return { proven: r.Status === "Optimal", cost: r.ObjectiveValue, value };
+  const columns = Object.entries(r.Columns as Record<string, { Primal?: number }>);
+  return { proven: r.Status === "Optimal", cost: r.ObjectiveValue, values: Object.fromEntries(columns.map(([v, c]) => [v, c.Primal ?? 0])) };
+};
+
+/** The best answer found within the time, or null when no answer exists. */
+export async function solve(model: Model, seconds: number, solver: Solver = highs): Promise<Answer | null> {
+  const r = await solver(model.toString(), seconds);
+  if (!r) return null;
+  if (!Object.values(r.values).some((x) => x > 0.5)) throw new Error("The solver found no week in the given time.");
+  return { proven: r.proven, cost: r.cost, value: (v) => r.values[v] ?? 0 };
 }
