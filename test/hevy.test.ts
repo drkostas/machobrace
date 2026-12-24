@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { afterSwap, defaultRules, findSwaps, fixedMinutes, gymWeights, plannerName, readLog, sameWeight, settingsFor, startWeight, type HevyWorkout, type Request } from "../src";
+import { afterSwap, defaultRules, findSwaps, fixedMinutes, gymWeights, plannerName, readLog, sameWeight, settingsFor, nextWeight, warmupSets, type HevyWorkout, type Request } from "../src";
 
 const settings = settingsFor(defaultRules);
 const set = (kg: number, reps: number, type = "normal") => ({ type, weight_kg: kg, reps });
@@ -18,16 +18,39 @@ it("knows the names of Hevy", () => {
 it("reads the last workout of an exercise without the warm-up, in any order", () => {
   const r = readLog(log, settings);
   expect(r.unknown).toEqual(["Something Invented"]);
-  expect(r.exercises.get("Bench Press")).toMatchObject({ times: 2, last: "2026-03-04", sets: [{ kg: 60, reps: 10 }, { kg: 60, reps: 9 }], weights: [55, 60] });
+  expect(r.exercises.get("Bench Press")).toMatchObject({ times: 2, last: "2026-03-04", sets: [{ kg: 60, reps: 10 }, { kg: 60, reps: 9 }], weights: [55, 60], all: [20, 55, 60], usual: 10 });
 });
 
-it("suggests a weight that the gym has, and at most one step more", () => {
-  const e = readLog(log, settings).exercises.get("Bench Press");
-  const at = (reps: number, step?: number) => startWeight({ name: "Bench Press", sets: 3, reps, rest: 90 }, e, step)!;
-  expect(at(15, 2.5).kg).toBe(55);
-  expect(at(3, 2.5)).toEqual({ kg: 62.5, next: false });
-  expect(at(3)).toEqual({ kg: 60, next: true }); // a machine with unknown steps, so the user takes the next weight it has
-  expect(startWeight({ name: "Squat", sets: 3, reps: 8, rest: 90 }, undefined)).toBeNull();
+const done = (title: string, ...sets: [number, number, string?][]) => readLog([workout(4, 40, [{ title, sets: sets.map((x) => set(...x)) }])], settings).exercises.values().next().value!;
+
+it("raises, keeps and lowers the weight by what the user did", () => {
+  const bench = (...reps: number[]) => done("Bench Press (Barbell)", ...reps.map((r): [number, number] => [60, r]));
+  expect(nextWeight([8, 12], bench(12, 12, 12), { step: 2.5 })).toMatchObject({ kg: 62.5, change: "up" }); // never more than one step above the heaviest
+  expect(nextWeight([8, 12], bench(12, 12, 11), { step: 2.5 })).toMatchObject({ kg: 60, change: "same" });
+  expect(nextWeight([8, 12], bench(8, 7, 6), { step: 2.5 })).toMatchObject({ change: "down" });
+  expect(nextWeight([8, 12], bench(8, 7, 6), { step: 2.5 })!.kg).toBeLessThan(60);
+  expect(nextWeight([8, 12], bench(9, 8, 7), { step: 2.5 })).toMatchObject({ kg: 60, change: "same" }); // one weak set is no reason
+  expect(nextWeight([8, 12], bench(12, 12, 12), { step: 2.5, today: "2026-06-01" })).toMatchObject({ kg: 60, change: "pause" });
+  expect(nextWeight([8, 12], undefined)).toBeNull();
+});
+
+it("never lowers the weight when a set is in the range", () => {
+  for (let reps = 8; reps <= 12; reps++) for (const kg of [10, 24, 60, 200]) expect(nextWeight([8, 12], done("Bench Press (Barbell)", [kg, reps]), { step: 2 })!.kg).toBeGreaterThanOrEqual(kg);
+});
+
+it("uses only the steps of the gym", () => {
+  const curl = (...s: [number, number][]) => done("Bicep Curl (Dumbbell)", ...s);
+  expect(nextWeight([8, 12], curl([23.8, 12], [24, 12], [24, 12]), { step: 2 })!.kg).toBe(26);
+  expect(nextWeight([12, 15], curl([6, 15]), { step: 2 })).toMatchObject({ kg: 6, change: "same" }); // a third more weight is too much
+  expect(nextWeight([12, 15], curl([6, 24]), { step: 2 })).toMatchObject({ kg: 8, change: "up" });
+  expect(nextWeight([8, 12], done("Lat Pulldown (Cable)", [66, 12]))).toEqual({ kg: 66, next: true, change: "up" }); // unknown steps
+});
+
+it("makes warm-up sets that climb and stay below the working weight", () => {
+  expect(warmupSets([[50, 8], [75, 5]], 90, undefined, 2.5)).toEqual([{ kg: 45, reps: 8 }, { kg: 67.5, reps: 5 }]);
+  expect(warmupSets([[60, 8]], 73, done("Lat Pulldown (Cable)", [39, 10, "warmup"], [45, 10, "warmup"], [73, 10]))).toEqual([{ kg: 45, reps: 8 }]);
+  expect(warmupSets([[50, 8], [75, 5]], 4, undefined, 2)).toEqual([{ kg: 2, reps: 8 }]);
+  expect(warmupSets([[60, 8]], 73, done("Lat Pulldown (Cable)", [73, 10]))).toEqual([]);
 });
 
 it("knows that 23.8 and 24 are the same dumbbell", () => {

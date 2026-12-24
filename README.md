@@ -28,6 +28,10 @@ if (result.ok) console.log(result.plan.text, result.plan.short);
 
 When you replace a planned exercise, `findSwaps` gives the question to ask. The exercise leaves the plan only when you say that your gym does not have it or that you do not like it.
 
+A workout has at most one very hard exercise, such as a squat, a leg press or a deadlift, also when it is done with dumbbells. `rules.hard` holds the list.
+
+`lineFor` gives each exercise its repetitions (6 to 8, 8 to 12 or 12 to 15), its rest and its warm-up sets. `nextWeight` raises the weight after the highest repetitions in every set, lowers it when most sets were below the lowest, and keeps it otherwise. `warmupSets` turns the warm-up into weights that the gym has. The time of a workout includes all of this.
+
 The solver can be exchanged too. Pass your own `solver` function, which gets the problem in the LP text format.
 
 ## Where it comes from

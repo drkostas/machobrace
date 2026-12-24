@@ -1,5 +1,6 @@
 import type { IScreenMuscle } from "../liftosaur/types";
 import type { IWorkoutPace } from "../liftosaur/models/workoutTimeEstimate";
+import type { Kind, SetStyle } from "./sets";
 
 /** Every number that shapes a week. Pass a partial copy to `planWeek` to change any of them. */
 export interface Rules {
@@ -27,7 +28,20 @@ export interface Rules {
     scale: number;
     /** Repetitions that a set usually has above the lowest number of its range. */
     repsAbove: number;
+    /** Seconds of rest after a warm-up set. */
+    warmupRest: number;
   };
+  /** Exercises that tire the whole body, whatever the equipment. A workout has at most `hardPerDay` of them. */
+  hard: string[];
+  hardPerDay: number;
+  /** Other lifts that need a long rest and a real warm-up. */
+  heavy: string[];
+  /** Exercises for one muscle, which need little rest and no warm-up of their own. */
+  small: string[];
+  /** Exercises that are done with few repetitions and more weight. */
+  lowReps: string[];
+  ranges: { low: [number, number]; high: [number, number] };
+  styles: Record<Kind, SetStyle>;
   /** How alike two exercises must be (0 to 1, by the muscles they train) before one can replace the other. */
   similar: number;
   /** Exercises that may be added to one workout. */
@@ -64,6 +78,8 @@ export interface Rules {
     repeated: number;
     /** An exercise with only two sets. */
     twoSets: number;
+    /** The same for a hard or heavy exercise, which already needs a warm-up. */
+    twoSetsHeavy: number;
     /** An exercise that the user has not logged lately. */
     unknown: number;
     /** The most that an exercise costs when the user does it seldom (see `liking`). */
@@ -90,11 +106,25 @@ export const defaultRules: Rules = {
   setsPerExercise: { min: 2, max: 4 },
   exercisesPerDay: 6,
   sameMusclePerDay: 2,
-  pace: { secondsPerRep: 7, prepareSeconds: 20, fixedMinutes: 0, scale: 1, repsAbove: 2 },
+  pace: { secondsPerRep: 7, prepareSeconds: 20, fixedMinutes: 0, scale: 1, repsAbove: 2, warmupRest: 45 },
+  hard: ["Squat", "Leg Press", "Deadlift", "Good Morning", "Lunge"],
+  hardPerDay: 1,
+  heavy: ["Bench Press"],
+  small: ["Curl", "Raise", "Fly", "Extension", "Pushdown", "Kickback", "Crunch", "Calf", "Shrug", "Adductor", "Abductor", "Sit Up", "Plank"],
+  lowReps: ["Squat", "Bench Press"],
+  ranges: { low: [6, 8], high: [12, 15] },
+  // Rests above 60 seconds help growth a little, and above 90 no more was found (Singer 2024, doi 10.3389/fspor.2024.1429789).
+  // The hard exercises get more, so that the weight does not have to go down from set to set.
+  styles: {
+    hard: { reps: [8, 12], rest: 150, warmup: [[50, 8], [75, 5]] },
+    heavy: { reps: [8, 12], rest: 120, warmup: [[50, 8], [75, 5]] },
+    compound: { reps: [8, 12], rest: 90, warmup: [[60, 8]] },
+    small: { reps: [8, 12], rest: 60, warmup: [] },
+  },
   similar: 0.8,
   addedPerDay: 1,
   addedMuscles: 3,
-  cost: { belowFloor: 20, belowTarget: 4, belowMore: 30, aboveMax: 12, missingDay: 15, noDirect: 30, droppedFirst: 60, droppedStep: 8, droppedLast: 12, replaced: 6, replacedKnown: 18, different: 20, added: 10, moved: 3, changedSet: 1, repeated: 10, twoSets: 5, unknown: 12, seldom: 10 },
+  cost: { belowFloor: 20, belowTarget: 4, belowMore: 30, aboveMax: 12, missingDay: 15, noDirect: 30, droppedFirst: 60, droppedStep: 8, droppedLast: 12, replaced: 6, replacedKnown: 18, different: 20, added: 10, moved: 3, changedSet: 1, repeated: 10, twoSets: 5, twoSetsHeavy: 25, unknown: 12, seldom: 10 },
   muscles: ["chest", "lats", "upperBack", "frontDelts", "sideDelts", "rearDelts", "biceps", "triceps", "quadriceps", "hamstrings", "glutes", "calves", "abs"],
   solverSeconds: 20,
 };

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { checkWeek, defaultRules, findProgram, planWeek, type Plan, type Request } from "../src";
+import { checkWeek, defaultRules, findProgram, isHard, lineFor, planWeek, render, type Plan, type Request } from "../src";
 
 const base: Request = { program: "phul", days: [60, 60, 60, 60].map((minutes) => ({ minutes })), rules: { solverSeconds: 60 } };
 const plan = async (r: Partial<Request>): Promise<Plan> => {
@@ -24,7 +24,7 @@ describe("a normal week", () => {
   });
   it("stays close to the program", () => {
     const names = p.days.flatMap((d) => d.exercises.map((e) => e.name));
-    for (const lift of ["Bench Press", "Squat", "Incline Bench Press"]) expect(names).toContain(lift);
+    for (const lift of ["Bench Press", "Incline Bench Press"]) expect(names).toContain(lift);
     expect(new Set(names).size).toBe(names.length);
   });
   it("names each muscle that stays below its goal", () => {
@@ -69,6 +69,24 @@ describe("wishes", () => {
     for (const d of p.check.days) expect(d.minutes).toBeLessThanOrEqual(45.01);
     expect(p.check.muscles.biceps!.sets).toBeGreaterThanOrEqual(8);
   }, 90_000);
+  it("has at most one very hard exercise in a workout, also with dumbbells", async () => {
+    const names = ["Squat", "Front Squat", "Squat, Dumbbell", "Leg Press", "Romanian Deadlift, Barbell", "Deadlift"];
+    expect(names.every((n) => isHard(n, defaultRules))).toBe(true);
+    expect(["Seated Leg Curl", "Leg Extension", "Bent Over Row", "Calf Press on Leg Press", "Hip Thrust"].some((n) => isHard(n, defaultRules))).toBe(false);
+    const p = await plan({ ...base, always: ["Squat", "Leg Press"] });
+    for (const d of p.days) expect(d.exercises.filter((e) => isHard(e.name, defaultRules)).length).toBeLessThanOrEqual(1);
+  }, 90_000);
+  it("gives every kind of exercise its own repetitions, rest and warm-up", () => {
+    const at = (n: string, usual?: number) => lineFor(n, defaultRules, 2.5, usual);
+    expect(at("Squat")).toMatchObject({ reps: 6, rest: 150, progress: "dp(2.5kg, 6, 8)" });
+    expect(at("Lat Pulldown")).toMatchObject({ reps: 8, rest: 90, warmup: [[60, 8]] });
+    expect(at("Seated Calf Raise")).toMatchObject({ reps: 12, rest: 60, warmup: [] });
+    expect(at("Bicep Curl", 10).reps).toBe(8);
+    const text = (warmup: [number, number][]) => render([{ name: "Day", exercises: [{ ...at("Squat"), warmup }] }]);
+    const minutes = (w: [number, number][]) => checkWeek(text(w), defaultRules).days[0]!.minutes;
+    expect(text([[50, 8]])).toContain("warmup: 1x8 50%");
+    expect(minutes([[50, 8]]) - minutes([])).toBeCloseTo((20 + 8 * 7 + 45) / 60, 5);
+  });
   it("takes another solver", async () => {
     let seen = "";
     await expect(planWeek({ ...base, solver: async (problem) => { seen = problem; return null; } })).resolves.toMatchObject({ ok: false });

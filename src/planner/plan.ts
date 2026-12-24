@@ -1,6 +1,7 @@
 import type { IScreenMuscle } from "../liftosaur/types";
 import { checkWeek, settingsFor, type CheckedWeek } from "./check";
 import { findProgram, firstWeek, libraryExercises, type Line } from "./library";
+import { isHard, kindOf } from "./sets";
 import { rulesWith, type RuleChanges, type Rules } from "./rules";
 import { Model, solve, type Solver, type Term } from "./solve";
 
@@ -85,7 +86,7 @@ export function atLeast(l: Line, reps: number): Line {
 
 const known = new Map<string, Exercise>();
 function measureCached(l: Line, rules: Rules): Exercise {
-  const key = JSON.stringify([l.name, l.reps, l.rest, rules.pace, rules.helperShare, rules.setsPerExercise]);
+  const key = JSON.stringify([l.name, l.reps, l.rest, l.warmup, rules.pace, rules.helperShare, rules.setsPerExercise]);
   if (!known.has(key)) known.set(key, measure(l, rules));
   return known.get(key)!;
 }
@@ -110,7 +111,7 @@ export function render(days: PlannedDay[]): string {
   // An exercise on two days has one progression, because Liftosaur allows only one for each exercise.
   const progress = new Map<string, string>();
   for (const e of days.flatMap((d) => d.exercises)) if (e.progress && !progress.has(e.name)) progress.set(e.name, e.progress);
-  const row = (e: Line) => `${e.name} / ${e.sets}x${e.reps} / 60% / ${e.rest}s${progress.has(e.name) ? ` / progress: ${progress.get(e.name)}` : ""}\n`;
+  const row = (e: Line) => `${e.name} / ${e.sets}x${e.reps} / 60% / ${e.rest}s${e.warmup?.length ? ` / warmup: ${e.warmup.map(([p, r]) => `1x${r} ${p}%`).join(", ")}` : ""}${progress.has(e.name) ? ` / progress: ${progress.get(e.name)}` : ""}\n`;
   return "# Week 1\n" + days.filter((d) => d.exercises.length).map((d) => `## ${d.name}\n` + d.exercises.map(row).join("")).join("\n");
 }
 
@@ -136,12 +137,15 @@ async function attempt(request: Request): Promise<Plan | null> {
   for (const l of request.extra ?? []) pool.set(l.name, l);
   for (const n of request.always ?? []) if (![...pool.keys()].some((e) => matches(e, n))) throw new Error(`The planner does not know the exercise "${n}".`);
   const allowed = (n: string) => !request.onlyKnown || !request.known || request.known.includes(n) || (request.always ?? []).some((x) => matches(n, x) && !request.known!.some((k) => matches(k, x)));
-  const own = (l: Line): Line => ({ ...atLeast(l, request.minReps ?? 0), rest: request.rest ?? l.rest });
+  // A line of the user keeps its own repetitions, rest and warm-up everywhere.
+  const extra = new Map((request.extra ?? []).map((l) => [l.name, l]));
+  const own = (l: Line): Line => { const x = extra.get(l.name) ?? l; return { ...atLeast(x, request.minReps ?? 0), rest: request.rest ?? x.rest }; };
   const lines = [...pool.values()].filter((l) => (allowed(l.name) && !(request.never ?? []).some((n) => matches(l.name, n))) || request.days.some((d) => d.done?.some((x) => x.name === l.name)));
   const all = lines.map((l) => measureCached(own(l), rules));
   const { min, max } = rules.setsPerExercise, c = rules.cost;
   const isKnown = (e: Exercise) => !request.known || request.known.includes(e.name);
   const strange = (e: Exercise) => (isKnown(e) ? c.seldom * (1 - (request.liking?.[e.name] ?? 1)) : c.unknown);
+  const few = (e: Exercise, k: number) => (k > 2 ? 0 : ["hard", "heavy"].includes(kindOf(e.name, rules)) ? c.twoSetsHeavy : c.twoSets);
   const m = new Model();
   type Slot = { day: number; e: Exercise; k: number; v: string; place: number };
   const slots: Slot[] = [];
@@ -157,14 +161,14 @@ async function attempt(request: Request): Promise<Plan | null> {
       for (const d of open) {
         if (d.i !== i && !lost) continue;
         for (const x of all) {
-          const e = x.name === wanted.name ? wanted : measureCached(inPlaceOf(x, wanted), rules);
+          const e = x.name === wanted.name ? wanted : extra.has(x.name) ? x : measureCached(inPlaceOf(x, wanted), rules);
           if ((d.noLegs && e.leg) || e.core !== wanted.core) continue;
           const alike = e.name === wanted.name ? 1 : likeness(e, wanted);
           if (alike < rules.similar) continue;
           if (e.name !== wanted.name && !isKnown(e) && all.some((x) => x.name === wanted.name)) continue;
           for (let k = min; k <= max; k++) {
             const s = { day: d.i, e, k, v: m.bool(), place: order };
-            m.pay((e.name === wanted.name ? 0 : (isKnown(wanted) && all.some((x) => x.name === wanted.name) ? c.replacedKnown : c.replaced) + c.different * (1 - alike)) + strange(e) + (d.i === i ? 0 : c.moved) + (k <= 2 ? c.twoSets : 0) + c.changedSet * Math.abs(k - Math.min(max, Math.max(min, l.sets))), s.v);
+            m.pay((e.name === wanted.name ? 0 : (isKnown(wanted) && all.some((x) => x.name === wanted.name) ? c.replacedKnown : c.replaced) + c.different * (1 - alike)) + strange(e) + (d.i === i ? 0 : c.moved) + few(e, k) + c.changedSet * Math.abs(k - Math.min(max, Math.max(min, l.sets))), s.v);
             mine.push(s);
           }
         }
@@ -177,7 +181,7 @@ async function attempt(request: Request): Promise<Plan | null> {
   }
   // A few extra exercises may help a muscle that the program leaves short.
   for (const d of open) {
-    const extra: Slot[] = [];
+    const more: Slot[] = [];
     const lines = start[d.i]!.lines.map((l) => measureCached(l, rules)), hasLegs = lines.some((e) => e.leg), hasUpper = lines.some((e) => !e.leg && !e.core);
     for (const e of all) {
       const asked = (request.always ?? []).some((n) => matches(e.name, n));
@@ -187,17 +191,18 @@ async function attempt(request: Request): Promise<Plan | null> {
       if (!asked && rules.muscles.filter((x) => e.muscles[x]).length > rules.addedMuscles) continue;
       for (let k = min; k <= max; k++) {
         const s = { day: d.i, e, k, v: m.bool(), place: 50 };
-        m.pay(asked ? 0 : (helps ? c.moved : c.added) + strange(e) + (k <= 2 ? c.twoSets : 0) + c.changedSet * Math.abs(k - 3), s.v);
-        extra.push(s);
+        m.pay(asked ? few(e, k) : (helps ? c.moved : c.added) + strange(e) + few(e, k) + c.changedSet * Math.abs(k - 3), s.v);
+        more.push(s);
       }
     }
-    m.add(extra.map((s) => [1, s.v]), "<=", rules.addedPerDay + (request.always?.length ?? 0) + (request.more?.length ? 1 : 0));
-    slots.push(...extra);
+    m.add(more.map((s) => [1, s.v]), "<=", rules.addedPerDay + (request.always?.length ?? 0) + (request.more?.length ? 1 : 0));
+    slots.push(...more);
   }
   for (const d of open) {
     const today = slots.filter((s) => s.day === d.i);
     m.add(today.map((s) => [s.e.minutes[s.k]!, s.v]), "<=", d.minutes - rules.pace.fixedMinutes);
     m.add(today.map((s) => [1, s.v]), "<=", rules.exercisesPerDay);
+    m.add(today.filter((s) => isHard(s.e.name, rules)).map((s) => [1, s.v]), "<=", rules.hardPerDay);
     for (const [a, b] of request.apart ?? []) m.add(today.filter((s) => matches(s.e.name, a) || matches(s.e.name, b)).map((s) => [1, s.v]), "<=", 1);
     for (const muscle of new Set(today.flatMap((s) => s.e.main))) m.add(today.filter((s) => s.e.main.includes(muscle)).map((s) => [1, s.v]), "<=", muscle === "abs" ? 1 : rules.sameMusclePerDay);
   }
@@ -256,4 +261,4 @@ async function attempt(request: Request): Promise<Plan | null> {
   return { text: out, days, check, short, added: [...after].filter((n) => !before.has(n)), dropped: [...before].filter((n) => !after.has(n)), proven: answer.proven, cost: answer.cost };
 }
 
-const line = ({ name, sets, reps, rest, progress }: Line): Line => ({ name, sets, reps, rest, progress });
+const line = ({ name, sets, reps, rest, progress, warmup }: Line): Line => ({ name, sets, reps, rest, progress, ...(warmup?.length ? { warmup } : {}) });

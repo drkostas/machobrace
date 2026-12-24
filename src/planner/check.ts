@@ -1,6 +1,6 @@
 import type { ISettings } from "../liftosaur/types";
 import { PlannerProgram_evaluateFull, PlannerProgram_fullToWeekEvalResult } from "../liftosaur/pages/planner/models/plannerProgram";
-import { PlannerProgramExercise_sets } from "../liftosaur/pages/planner/models/plannerProgramExercise";
+import { PlannerProgramExercise_sets, PlannerProgramExercise_warmups } from "../liftosaur/pages/planner/models/plannerProgramExercise";
 import { PlannerStatsUtils_calculateSetResults, PlannerStatsUtils_dayApproxTimeMs } from "../liftosaur/pages/planner/models/plannerStatsUtils";
 import { Settings_build } from "../liftosaur/models/settings";
 import type { Rules } from "./rules";
@@ -21,7 +21,8 @@ export function checkWeek(text: string, rules: Rules, settings = settingsFor(rul
   const pace = { ...rules.pace, prepareSeconds: rules.pace.prepareSeconds + rules.pace.repsAbove * rules.pace.secondsPerRep };
   const days = weeks.data[0]!.days.map((day) => {
     const list = day.exercises.filter((e) => !e.notused);
-    const minutes = PlannerStatsUtils_dayApproxTimeMs(list, settings.timers.workout ?? 180, settings, pace) / 60000;
+    const warmup = list.flatMap((e) => PlannerProgramExercise_warmups(e) ?? []).reduce((a, s) => a + s.numberOfSets * (rules.pace.prepareSeconds + s.reps * rules.pace.secondsPerRep + rules.pace.warmupRest), 0) / 60;
+    const minutes = warmup + PlannerStatsUtils_dayApproxTimeMs(list, settings.timers.workout ?? 180, settings, pace) / 60000;
     return {
       name: day.name,
       minutes: list.length ? rules.pace.fixedMinutes + rules.pace.scale * minutes : 0,

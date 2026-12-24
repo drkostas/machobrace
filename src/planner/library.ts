@@ -1,7 +1,7 @@
 import programs from "../programs.json" with { type: "json" };
 
 export interface Program { id: string; name: string; author: string; url: string; days: number; goal: string; text: string }
-export interface Line { name: string; sets: number; reps: number; rest: number; progress?: string }
+export interface Line { name: string; sets: number; reps: number; rest: number; progress?: string; /** Percentage of the working weight, and repetitions. */ warmup?: [number, number][] }
 
 export const library: Program[] = programs;
 
