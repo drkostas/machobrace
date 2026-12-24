@@ -1,4 +1,3 @@
-import loadHighs from "highs";
 
 export type Term = [weight: number, variable: string];
 
@@ -43,6 +42,7 @@ export interface Answer { proven: boolean; cost: number; value: (variable: strin
 export type Solver = (problem: string, seconds: number) => Promise<{ proven: boolean; cost: number; values: Record<string, number> } | null>;
 
 export const highs: Solver = async (problem, seconds) => {
+  const { default: loadHighs } = await import("highs"); // about 4 MB, so only when a new week is planned
   const solver = await loadHighs(); // a new instance each time, because a used one can keep the state of an earlier problem
   const r = solver.solve(problem, { time_limit: seconds, mip_rel_gap: 0.005, mip_abs_gap: 2, output_flag: false });
   if (r.Status === "Infeasible") return null;

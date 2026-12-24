@@ -7,3 +7,4 @@ export { plannerName } from "./hevy/names";
 export { findSwaps, afterSwap, swapReasons, type Swap, type SwapReason } from "./hevy/swaps";
 export { kindOf, isHard, styleFor, lineFor, type Kind, type SetStyle } from "./planner/sets";
 export { highs, type Solver } from "./planner/solve";
+export { toRoutine, today, progress, liftsOf, replacements, replaceLift, type Routine, type RoutineWorkout, type Lift, type Today, type TodayLift, type TodayOptions, type Change } from "./routine/routine";
