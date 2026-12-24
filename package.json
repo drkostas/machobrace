@@ -1,6 +1,6 @@
 {
   "name": "machobrace",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Plans a gym week from a known program, your days, your minutes and your wishes.",
   "license": "AGPL-3.0-only",
@@ -10,20 +10,39 @@
     "node": ">=22"
   },
   "scripts": {
+    "build": "node scripts/build.mjs && tsc -p tsconfig.build.json",
     "check": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prepack": "npm run build"
   },
   "dependencies": {
     "@lezer/common": "^1.5.7",
     "@lezer/lr": "^1.4.14",
     "highs": "^1.16.1",
-    "micro-memoize": "^4.2.0",
     "valibot": "^1.6.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "micro-memoize": "^4.2.0",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"
-  }
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE.md"
+  ]
 }
