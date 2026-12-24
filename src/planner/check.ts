@@ -18,9 +18,10 @@ export function settingsFor(rules: Rules): ISettings {
 export function checkWeek(text: string, rules: Rules, settings = settingsFor(rules)): CheckedWeek {
   const { evaluatedWeeks: weeks } = PlannerProgram_evaluateFull(text, settings);
   if (!weeks.success) throw new Error(`The program text is not valid. ${weeks.error.message}`);
+  const pace = { ...rules.pace, prepareSeconds: rules.pace.prepareSeconds + rules.pace.repsAbove * rules.pace.secondsPerRep };
   const days = weeks.data[0]!.days.map((day) => {
     const list = day.exercises.filter((e) => !e.notused);
-    const minutes = PlannerStatsUtils_dayApproxTimeMs(list, settings.timers.workout ?? 180, settings, rules.pace) / 60000;
+    const minutes = PlannerStatsUtils_dayApproxTimeMs(list, settings.timers.workout ?? 180, settings, pace) / 60000;
     return {
       name: day.name,
       minutes: list.length ? rules.pace.fixedMinutes + rules.pace.scale * minutes : 0,

@@ -21,6 +21,8 @@ export interface IWorkoutTimeEstimateTimers {
 
 // How long a set takes. `prepare` is the time to get ready for it.
 export interface IWorkoutPace {
+  /** 1 when the user moves both arms together in an exercise that also works with one arm at a time. */
+  sides?: 1 | 2;
   secondsPerRep: number;
   prepareSeconds: number;
 }
@@ -31,7 +33,7 @@ export const WorkoutTimeEstimate_defaultPace: IWorkoutPace = { secondsPerRep: 7,
 function setWorkMs(set: IWorkoutTimeEstimateSet, isUnilateral: boolean | undefined, pace: IWorkoutPace): number {
   const prepare = set.auto ? 0 : pace.prepareSeconds;
   const sideWork = set.setTimer != null ? set.setTimer : (set.reps ?? 0) * pace.secondsPerRep;
-  const sides = isUnilateral ? 2 : 1;
+  const sides = isUnilateral ? (pace.sides ?? 2) : 1;
   return (prepare + sideWork * sides) * 1000;
 }
 

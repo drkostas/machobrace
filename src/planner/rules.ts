@@ -25,6 +25,8 @@ export interface Rules {
     fixedMinutes: number;
     /** Real minutes for each estimated minute. */
     scale: number;
+    /** Repetitions that a set usually has above the lowest number of its range. */
+    repsAbove: number;
   };
   /** How alike two exercises must be (0 to 1, by the muscles they train) before one can replace the other. */
   similar: number;
@@ -58,10 +60,14 @@ export interface Rules {
     moved: number;
     /** One set more or less than the program. */
     changedSet: number;
+    /** The same exercise on two days. */
+    repeated: number;
     /** An exercise with only two sets. */
     twoSets: number;
     /** An exercise that the user has not logged lately. */
     unknown: number;
+    /** The most that an exercise costs when the user does it seldom (see `liking`). */
+    seldom: number;
   };
   /** Muscles with a weekly goal. */
   muscles: IScreenMuscle[];
@@ -84,11 +90,11 @@ export const defaultRules: Rules = {
   setsPerExercise: { min: 2, max: 4 },
   exercisesPerDay: 6,
   sameMusclePerDay: 2,
-  pace: { secondsPerRep: 7, prepareSeconds: 20, fixedMinutes: 0, scale: 1 },
+  pace: { secondsPerRep: 7, prepareSeconds: 20, fixedMinutes: 0, scale: 1, repsAbove: 2 },
   similar: 0.8,
   addedPerDay: 1,
   addedMuscles: 3,
-  cost: { belowFloor: 20, belowTarget: 4, belowMore: 30, aboveMax: 12, missingDay: 15, noDirect: 30, droppedFirst: 60, droppedStep: 8, droppedLast: 12, replaced: 6, replacedKnown: 18, different: 20, added: 10, moved: 3, changedSet: 1, twoSets: 5, unknown: 12 },
+  cost: { belowFloor: 20, belowTarget: 4, belowMore: 30, aboveMax: 12, missingDay: 15, noDirect: 30, droppedFirst: 60, droppedStep: 8, droppedLast: 12, replaced: 6, replacedKnown: 18, different: 20, added: 10, moved: 3, changedSet: 1, repeated: 10, twoSets: 5, unknown: 12, seldom: 10 },
   muscles: ["chest", "lats", "upperBack", "frontDelts", "sideDelts", "rearDelts", "biceps", "triceps", "quadriceps", "hamstrings", "glutes", "calves", "abs"],
   solverSeconds: 20,
 };

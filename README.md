@@ -24,7 +24,11 @@ if (result.ok) console.log(result.plan.text, result.plan.short);
 2. A solver compares the possible weeks and returns the one with the lowest cost. The numbers behind the cost are in `src/planner/rules.ts`, and each of them can be changed for one call.
 3. The finished week is counted again by the code of Liftosaur, which is separate from the solver.
 
-`src/hevy` reads workouts from Hevy, so that the planner prefers the exercises you already do, learns how long your workouts take and suggests a weight to start with.
+`src/hevy` reads workouts from Hevy, so that the planner prefers the exercises you already do and learns how long your workouts take. It suggests only weights that your gym has. When 23.8 kg and 24 kg are the same dumbbell in your log, they count as one weight.
+
+When you replace a planned exercise, `findSwaps` gives the question to ask. The exercise leaves the plan only when you say that your gym does not have it or that you do not like it.
+
+The solver can be exchanged too. Pass your own `solver` function, which gets the problem in the LP text format.
 
 ## Where it comes from
 
