@@ -38,6 +38,8 @@ The solver can be exchanged too. Pass your own `solver` function, which gets the
 
 `toRoutine` turns a plan into plain data that you can save. It has workouts in a row and no weekdays, so the user does the next one whenever they go. `today(routine, log, { now, minutes })` finds the next workout in the log, gives each exercise its weight and warm-up, and fits it into the minutes of the day. On a short day the main exercise stays. `replacements` offers other exercises for the same muscles, and `replaceLift` needs the reason. A busy machine counts for one time, and the other two reasons remove the exercise from the routine.
 
+After five weeks of training without a break, `today` gives a lighter week with half of the sets, the same weights and the lowest repetitions of the range. A week without training counts as a break. The easy sets never lower the next weight, and `takeLighter` lets the user train as usual. `rules.lighter` holds the numbers.
+
 ## Where it comes from
 
 The exercise data, the program library, the program language, the set targets and the time estimate come from [Liftosaur](https://github.com/astashov/liftosaur). See `NOTICE.md`. The solver is [HiGHS](https://highs.dev).

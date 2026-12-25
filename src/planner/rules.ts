@@ -44,6 +44,8 @@ export interface Rules {
   styles: Record<Kind, SetStyle>;
   /** How alike two exercises must be (0 to 1, by the muscles they train) before one can replace the other. */
   similar: number;
+  /** A week with fewer sets comes after `weeks` weeks with at least `workouts` workouts and no break of `rest` days. It has `days` days and this `share` of the sets. */
+  lighter: { weeks: number; workouts: number; rest: number; days: number; share: number };
   /** Exercises that may be added to one workout. */
   addedPerDay: number;
   /** An added exercise trains at most this many of the muscles below. Heavy lifts are never added to collect sets. */
@@ -122,6 +124,9 @@ export const defaultRules: Rules = {
     small: { reps: [8, 12], rest: 60, warmup: [] },
   },
   similar: 0.8,
+  // 246 strength athletes took one every 5.6 weeks, for 6.4 days (Rogerson 2024, doi 10.1186/s40798-024-00691-y).
+  // A week without any training cost strength (Coleman 2024, doi 10.7717/peerj.16777), so this one keeps the exercises and the weights.
+  lighter: { weeks: 5, workouts: 15, rest: 7, days: 7, share: 0.5 },
   addedPerDay: 1,
   addedMuscles: 3,
   cost: { belowFloor: 20, belowTarget: 4, belowMore: 30, aboveMax: 12, missingDay: 15, noDirect: 30, droppedFirst: 60, droppedStep: 8, droppedLast: 12, replaced: 6, replacedKnown: 18, different: 20, added: 10, moved: 3, changedSet: 1, repeated: 10, twoSets: 5, twoSetsHeavy: 25, unknown: 12, seldom: 10 },
@@ -129,13 +134,14 @@ export const defaultRules: Rules = {
   solverSeconds: 20,
 };
 
-export type RuleChanges = Partial<Omit<Rules, "pace" | "cost" | "setsPerExercise">> & {
+export type RuleChanges = Partial<Omit<Rules, "pace" | "cost" | "setsPerExercise" | "lighter">> & {
   pace?: Partial<Rules["pace"]>;
   cost?: Partial<Rules["cost"]>;
   setsPerExercise?: Partial<Rules["setsPerExercise"]>;
+  lighter?: Partial<Rules["lighter"]>;
 };
 
 export function rulesWith(c: RuleChanges = {}): Rules {
   const d = defaultRules;
-  return { ...d, ...c, pace: { ...d.pace, ...c.pace }, cost: { ...d.cost, ...c.cost }, setsPerExercise: { ...d.setsPerExercise, ...c.setsPerExercise } };
+  return { ...d, ...c, pace: { ...d.pace, ...c.pace }, cost: { ...d.cost, ...c.cost }, setsPerExercise: { ...d.setsPerExercise, ...c.setsPerExercise }, lighter: { ...d.lighter, ...c.lighter } };
 }

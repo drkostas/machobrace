@@ -7,6 +7,7 @@ import { libraryExercises, type Line } from "../planner/library";
 import { likeness, render, type PlannedDay } from "../planner/plan";
 import { rulesWith, type RuleChanges, type Rules } from "../planner/rules";
 import { isHard, kindOf, styleFor } from "../planner/sets";
+import { lighterAt, lighterWeeks, type LighterWeek } from "./lighter";
 
 /** One exercise of a saved routine. It has no weight, because the weight comes from the log on the day. */
 export interface Lift { name: string; /** The title in Hevy. */ title: string; sets: number; reps: [number, number]; rest: number; warmup: [number, number][] }
@@ -23,13 +24,15 @@ export interface Routine {
   /** Replacements for one time. Each ends when its workout is in the log. */
   once: { at: string; workout: number; from: string; to: Lift }[];
   changes: Change[];
+  /** The lighter weeks that the user does not take, by their `from`. */
+  skipped?: string[];
   rules?: RuleChanges;
   /** Weight steps in kilograms that are sure for this gym. */
   steps?: { barbell?: number; dumbbell?: number };
 }
 
 export interface TodayLift extends Lift, Partial<NextWeight> { warmupSets: { kg: number; reps: number }[]; last?: { date: string; sets: { kg: number; reps: number }[] } }
-export interface Today { workout: number; name: string; minutes: number; /** The minutes of the whole workout as planned. */ planned: number; lifts: TodayLift[]; /** What the day is too short for. */ leftOut: string[] }
+export interface Today { workout: number; name: string; minutes: number; /** The minutes of the whole workout as planned. */ planned: number; lifts: TodayLift[]; /** What the day is too short for. */ leftOut: string[]; /** Set in a lighter week, also when the user skips it. */ lighter?: LighterWeek }
 
 const range = (l: Line): [number, number] => { const m = l.progress?.match(/, (\d+), (\d+)\)/); return m ? [+m[1]!, +m[2]!] : [l.reps, l.reps + 4]; };
 
@@ -44,12 +47,28 @@ const minutesFor = (l: Lift, sets: number, rules: Rules, settings: ISettings) =>
 
 function context(routine: Routine, log: HevyWorkout[]) {
   let rules = rulesWith(routine.rules);
-  const settings = settingsFor(rules), logged = readLog(log, settings).exercises;
+  const settings = settingsFor(rules), weeks = lighterWeeks(log.map((w) => w.start_time), routine.made, rules.lighter, routine.skipped);
+  const logged = readLog(withoutLighter(routine, log, weeks, settings), settings).exercises;
   if (routine.rules?.pace?.fixedMinutes === undefined) {
     const rest = (title: string) => { const n = plannerName(title, settings); return n ? styleFor(n, rules, logged.get(n)?.usual).rest : 90; };
     rules = rulesWith({ ...routine.rules, pace: { ...routine.rules?.pace, fixedMinutes: fixedMinutes(log, rules, rest).minutes } });
   }
-  return { rules, settings, logged };
+  return { rules, settings, logged, weeks };
+}
+
+/** The log without the easy sets of the lighter weeks, so that they never change a weight. An exercise with all its usual sets stays. */
+function withoutLighter(routine: Routine, log: HevyWorkout[], weeks: LighterWeek[], settings: ISettings): HevyWorkout[] {
+  if (!weeks.some((w) => !w.skipped)) return log;
+  const usual = new Map<string, number>();
+  for (const l of [...routine.workouts.flatMap((w) => w.lifts), ...routine.once.map((o) => o.to)]) usual.set(l.name, Math.max(l.sets, usual.get(l.name) ?? 0));
+  const easy = (e: HevyWorkout["exercises"][number]) => e.sets.filter((s) => s.type !== "warmup" && s.reps).length < (usual.get(plannerName(e.title, settings) ?? "") ?? 0);
+  return log.map((w) => { const week = lighterAt(weeks, w.start_time); return week && !week.skipped ? { ...w, exercises: w.exercises.filter((e) => !easy(e)) } : w; });
+}
+
+/** Takes a lighter week, or trains as usual in it. `from` is the one of `today().lighter`. */
+export function takeLighter(routine: Routine, from: string, take: boolean): Routine {
+  const others = (routine.skipped ?? []).filter((x) => x !== from);
+  return { ...routine, skipped: take ? others : [...others, from] };
 }
 
 /** When each workout of the routine was done last, and which one is next. A workout counts when at least half of its exercises are in the log. */
@@ -79,14 +98,14 @@ export function liftsOf(routine: Routine, workout: number, last: string | null):
 /** How much a short day wants to keep each kind. The day is built around its hard or heavy exercise, so that one goes last. */
 const worth = { hard: 40, heavy: 20, compound: 4, small: 2.5 };
 
-/** Fewer sets on a short day and more on a long one. The routine itself stays as it is. */
-function fit(lifts: Lift[], minutes: number, rules: Rules, settings: ISettings): { sets: number[]; minutes: number } {
-  const cost = lifts.map((l) => Array.from({ length: Math.max(l.sets, 4) + 1 }, (_, k) => minutesFor(l, k, rules, settings)));
+/** Fewer sets on a short day and more on a long one, unless `most` is lower. The routine itself stays as it is. */
+function fit(lifts: Lift[], minutes: number, rules: Rules, settings: ISettings, most = 4): { sets: number[]; minutes: number } {
+  const cost = lifts.map((l) => Array.from({ length: Math.max(l.sets, most) + 1 }, (_, k) => minutesFor(l, k, rules, settings)));
   const total = (sets: number[]) => rules.pace.fixedMinutes + sets.reduce((a, k, i) => a + cost[i]![k]!, 0);
   const planned = lifts.map((l) => l.sets);
   if (total(planned) <= minutes + 0.5) {
     const sets = [...planned]; // one more set for each exercise in turn, while there is time
-    for (const i of lifts.keys()) if (sets[i]! < 4) { sets[i]!++; if (total(sets) > minutes) sets[i]!--; }
+    for (const i of lifts.keys()) if (sets[i]! < most) { sets[i]!++; if (total(sets) > minutes) sets[i]!--; }
     return { sets, minutes: total(sets) };
   }
   let best = { sets: [0, ...planned.slice(1).map(() => 0)], value: -1 };
@@ -94,7 +113,7 @@ function fit(lifts: Lift[], minutes: number, rules: Rules, settings: ISettings):
     if (total([...sets, ...planned.slice(i).map(() => 0)]) > minutes) return;
     if (i === lifts.length) { if (value > best.value) best = { sets, value }; return; }
     const w = worth[kindOf(lifts[i]!.name, rules)] - i * 0.1;
-    for (let k = planned[i]!; k >= 0; k--) if (k !== 1) go(i + 1, [...sets, k], value + (k ? w + k : 0));
+    for (let k = planned[i]!; k >= 0; k--) if (k !== 1 || planned[i] === 1) go(i + 1, [...sets, k], value + (k ? w + k : 0));
   };
   go(0, [], 0);
   return { sets: best.sets, minutes: total(best.sets) };
@@ -104,18 +123,20 @@ export interface TodayOptions { now: string; /** Minutes for the whole workout. 
 
 /** The next workout with today's weights and warm-up sets. */
 export function today(routine: Routine, log: HevyWorkout[], options: TodayOptions): Today {
-  const { rules, settings, logged } = context(routine, log), p = progress(routine, log, settings);
-  const workout = options.workout ?? p.next, lifts = liftsOf(routine, workout, p.last[workout]!);
+  const { rules, settings, logged, weeks } = context(routine, log), p = progress(routine, log, settings), lighter = lighterAt(weeks, options.now), easy = !!lighter && !lighter.skipped;
+  const workout = options.workout ?? p.next, usual = liftsOf(routine, workout, p.last[workout]!);
+  const lifts = easy ? usual.map((l): Lift => ({ ...l, sets: Math.ceil(l.sets * rules.lighter.share), reps: [l.reps[0], l.reps[0]] })) : usual;
   const planned = rules.pace.fixedMinutes + lifts.reduce((a, l) => a + minutesFor(l, l.sets, rules, settings), 0);
-  const { sets, minutes } = options.minutes === undefined ? { sets: lifts.map((l) => l.sets), minutes: planned } : fit(lifts, options.minutes, rules, settings);
+  const { sets, minutes } = options.minutes === undefined ? { sets: lifts.map((l) => l.sets), minutes: planned } : fit(lifts, options.minutes, rules, settings, easy ? 0 : undefined);
   return {
-    workout, name: routine.workouts[workout]!.name, minutes: Math.round(minutes), planned: Math.round(planned), leftOut: lifts.filter((_, i) => !sets[i]).map((l) => l.title),
-    lifts: lifts.map((l, i) => ({ ...l, sets: sets[i]! })).filter((l) => l.sets).map((l) => withWeight(l, logged.get(l.name), step(l.title, routine.steps), options.now)),
+    workout, name: routine.workouts[workout]!.name, minutes: Math.round(minutes), planned: Math.round(planned), leftOut: lifts.filter((_, i) => !sets[i]).map((l) => l.title), ...(lighter ? { lighter } : {}),
+    lifts: lifts.flatMap((l, i) => (sets[i] ? [withWeight({ ...l, sets: sets[i]! }, usual[i]!.reps, logged.get(l.name), step(l.title, routine.steps), options.now, easy)] : [])),
   };
 }
 
-function withWeight(l: Lift, logged: LoggedExercise | undefined, sure: number | undefined, now: string): TodayLift {
-  const w = nextWeight(l.reps, logged, { step: sure, today: now.slice(0, 10) });
+/** `reps` are the usual ones, because the last workout was done with them. */
+function withWeight(l: Lift, reps: [number, number], logged: LoggedExercise | undefined, sure: number | undefined, now: string, hold: boolean): TodayLift {
+  const w = nextWeight(reps, logged, { step: sure, today: now.slice(0, 10), hold });
   return { ...l, ...w, warmupSets: w ? warmupSets(l.warmup, w.kg, logged, sure) : [], ...(logged ? { last: { date: logged.last, sets: logged.sets } } : {}) };
 }
 
