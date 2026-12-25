@@ -81,6 +81,8 @@ export interface NextWeight {
   next: boolean;
   /** `up` after the highest repetitions in every set, `down` when most sets were below the lowest, and `pause` after a long time without the exercise. */
   change: "up" | "same" | "down" | "pause";
+  /** Every set was full, but the next step of the gym is big. The weight goes up once each set has this many repetitions. */
+  until?: number;
 }
 
 /** Repetitions that a set predicts with another weight (the formula of Epley). */
@@ -108,8 +110,12 @@ export function nextWeight(reps: [number, number], logged: LoggedExercise | unde
   const higher = grid.find((x) => x > now && !sameWeight(x, now));
   if (!higher) return { kg: now, next: true, change: "up" };
   // A big step, such as 12 to 14 kg, waits until the sets have more repetitions than the range asks for.
+  const ready = (reps: number) => predicted({ kg: now, reps }, higher) >= low - 2;
   const kg = Math.max(best, worst(higher) >= low - 2 ? higher : now);
-  return { kg, next: false, change: kg > now ? "up" : "same" };
+  if (kg > now) return { kg, next: false, change: "up" };
+  let until = high + 1;
+  while (!ready(until)) until++;
+  return { kg, next: false, change: "same", until };
 }
 
 /** The warm-up sets in kilograms. The weights climb, stay clearly below the working weight and are ones that the gym has. */

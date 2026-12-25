@@ -38,6 +38,19 @@ it("never lowers the weight when a set is in the range", () => {
   for (let reps = 8; reps <= 12; reps++) for (const kg of [10, 24, 60, 200]) expect(nextWeight([8, 12], done("Bench Press (Barbell)", [kg, reps]), { step: 2 })!.kg).toBeGreaterThanOrEqual(kg);
 });
 
+it("says how many repetitions bring a big step, and the weight goes up at that number", () => {
+  const raise = (kg: number, reps: number) => nextWeight([8, 12], done("Lateral Raise (Dumbbell)", [kg, reps], [kg, reps]), { step: 2 })!;
+  expect(raise(12, 11).until).toBeUndefined(); // the sets are not full yet
+  for (const kg of [4, 6, 8, 10, 12]) {
+    const { until, change } = raise(kg, 12);
+    expect(change).toBe("same");
+    expect(raise(kg, until! - 1)).toMatchObject({ kg, until });
+    expect(raise(kg, until!)).toMatchObject({ kg: kg + 2, change: "up" });
+  }
+  expect(raise(12, 12).until).toBe(13);
+  expect(raise(18, 12)).toEqual({ kg: 20, next: false, change: "up" });
+});
+
 it("uses only the steps of the gym", () => {
   const curl = (...s: [number, number][]) => done("Bicep Curl (Dumbbell)", ...s);
   expect(nextWeight([8, 12], curl([23.8, 12], [24, 12], [24, 12]), { step: 2 })!.kg).toBe(26);
