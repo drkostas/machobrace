@@ -90,9 +90,9 @@ const predicted = (set: { kg: number; reps: number }, kg: number) => 30 * ((set.
 
 /**
  * The weight for the next workout, from the sets of the last one. It is always a weight that the gym has.
- * `step` is given only when the steps are sure, as with a barbell or dumbbells.
+ * `step` is given only when the steps are sure, as with a barbell or dumbbells. `hold` keeps a weight that would go up.
  */
-export function nextWeight(reps: [number, number], logged: LoggedExercise | undefined, options: { step?: number; today?: string } = {}): NextWeight | null {
+export function nextWeight(reps: [number, number], logged: LoggedExercise | undefined, options: { step?: number; today?: string; hold?: boolean } = {}): NextWeight | null {
   if (!logged || !logged.weights.length) return null;
   const { step, today } = options, [low, high] = reps, { sets } = logged;
   const used = [...sets].sort((a, b) => sets.filter((x) => x.kg === b.kg).length - sets.filter((x) => x.kg === a.kg).length || b.kg - a.kg)[0]!.kg;
@@ -106,7 +106,7 @@ export function nextWeight(reps: [number, number], logged: LoggedExercise | unde
     return lower.length ? { kg: Math.min(best, lower.at(-1)!), next: false, change: "down" } : { kg: now, next: false, change: "same" };
   }
   if (today && days(logged.last, today) > 56) return { kg: now, next: false, change: "pause" };
-  if (!at.every((s) => s.reps >= high)) return { kg: now, next: false, change: "same" };
+  if (options.hold || !at.every((s) => s.reps >= high)) return { kg: now, next: false, change: "same" };
   const higher = grid.find((x) => x > now && !sameWeight(x, now));
   if (!higher) return { kg: now, next: true, change: "up" };
   // A big step, such as 12 to 14 kg, waits until the sets have more repetitions than the range asks for.
