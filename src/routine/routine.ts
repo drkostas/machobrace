@@ -98,7 +98,7 @@ export function liftsOf(routine: Routine, workout: number, last: string | null):
 /** How much a short day wants to keep each kind. The day is built around its hard or heavy exercise, so that one goes last. */
 const worth = { hard: 40, heavy: 20, compound: 4, small: 2.5 };
 
-/** Fewer sets on a short day and more on a long one, unless `most` is lower. The routine itself stays as it is. */
+/** Fewer sets on a short day and more on a long one, unless `most` is lower. The main exercise stays on every day, even when it takes longer. The routine itself stays as it is. */
 function fit(lifts: Lift[], minutes: number, rules: Rules, settings: ISettings, most = 4): { sets: number[]; minutes: number } {
   const cost = lifts.map((l) => Array.from({ length: Math.max(l.sets, most) + 1 }, (_, k) => minutesFor(l, k, rules, settings)));
   const total = (sets: number[]) => rules.pace.fixedMinutes + sets.reduce((a, k, i) => a + cost[i]![k]!, 0);
@@ -116,6 +116,10 @@ function fit(lifts: Lift[], minutes: number, rules: Rules, settings: ISettings, 
     for (let k = planned[i]!; k >= 0; k--) if (k !== 1 || planned[i] === 1) go(i + 1, [...sets, k], value + (k ? w + k : 0));
   };
   go(0, [], 0);
+  if (lifts.length && best.sets.every((k) => !k)) { // too short for any exercise, and a workout is never empty
+    const value = (i: number) => worth[kindOf(lifts[i]!.name, rules)] - i * 0.1, main = lifts.reduce((b, _, i) => (value(i) > value(b) ? i : b), 0);
+    best.sets = lifts.map((_, i) => (i === main ? Math.min(2, planned[i]!) : 0));
+  }
   return { sets: best.sets, minutes: total(best.sets) };
 }
 

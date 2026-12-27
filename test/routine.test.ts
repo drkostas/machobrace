@@ -79,3 +79,12 @@ it("keeps a replacement for one time or for ever, as the user says", () => {
   expect(gone).toMatchObject({ never: ["Hammer Curl"], changes: [{ from: "Hammer Curl", to: "Bicep Curl", reason: "missing" }] });
   expect(replacements(gone, before, 1, "Bicep Curl").map((l) => l.name)).not.toContain("Hammer Curl");
 });
+
+it("never gives an empty workout, however short the day is", () => {
+  for (const minutes of [0, 5, 10]) {
+    const t = today(routine, before, { now, workout: 1, minutes });
+    expect(t.lifts.map((l) => [l.name, l.sets])).toEqual([["Squat", 2]]);
+    expect(t.leftOut.length).toBe(2);
+    expect(t.minutes).toBeGreaterThan(minutes); // it says how long that really takes
+  }
+});
