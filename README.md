@@ -36,6 +36,17 @@ The solver can be exchanged too. Pass your own `solver` function, which gets the
 
 ## A saved routine
 
+`makeRoutine` makes a routine from a few answers and the workouts in Hevy.
+
+```ts
+import { makeRoutine } from "machobrace";
+
+const made = await makeRoutine({ workouts: 4, minutes: 45, more: ["biceps"], never: ["Leg Press (Machine)"], steps: { barbell: 2.5 } }, log, { now: new Date().toISOString() });
+if (made.ok) save(made.routine);
+```
+
+Two to six workouts are possible, and `startPrograms` names the program for each number. The exercises that you did often in the last 180 days come first. Without a log, the planner offers only exercises that many programs have. Every exercise is one that Hevy has too.
+
 `toRoutine` turns a plan into plain data that you can save. It has workouts in a row and no weekdays, so the user does the next one whenever they go. `today(routine, log, { now, minutes })` finds the next workout in the log, gives each exercise its weight and warm-up, and fits it into the minutes of the day. On a short day the main exercise stays. `replacements` offers other exercises for the same muscles, and `replaceLift` needs the reason. A busy machine counts for one time, and the other two reasons remove the exercise from the routine.
 
 After five weeks of training without a break, `today` gives a lighter week with half of the sets, the same weights and the lowest repetitions of the range. A week without training counts as a break. The easy sets never lower the next weight, and `takeLighter` lets the user train as usual. `rules.lighter` holds the numbers.
