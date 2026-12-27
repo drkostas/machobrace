@@ -5,7 +5,7 @@ import { checkWeek, settingsFor } from "../planner/check";
 import { findProgram, firstWeek, inPrograms, type Line } from "../planner/library";
 import { planWeek, render, type Plan, type PlannedDay } from "../planner/plan";
 import { rulesWith, type RuleChanges, type Rules } from "../planner/rules";
-import { isHard, lineFor } from "../planner/sets";
+import { isHard, kindOf, lineFor } from "../planner/sets";
 import type { Solver } from "../planner/solve";
 import { offered, ownMinutes, toRoutine, type Routine } from "./routine";
 
@@ -46,6 +46,8 @@ const KNOWN_FROM = 5;
 
 /** A routine stays for weeks, so new exercises and other ones than in the program cost more than in the plan of one week. */
 const COST = { unknown: 40, replacedKnown: 40 };
+/** A person whom the planner does not know gets the exercises of the program, also when another one needs less time. */
+const COST_NEW = { ...COST, replaced: 60, droppedFirst: 120, droppedStep: 20 };
 
 const legs = new Set(["quadriceps", "hamstrings", "glutes", "calves", "adductors", "abductors"]);
 
@@ -56,11 +58,12 @@ function groupOf(day: PlannedDay, rules: Rules): string {
   return share > 0.65 ? "Legs" : share > 0.25 || day.exercises.some((e) => isHard(e.name, rules)) ? "Full body" : "Upper body";
 }
 
-/** "Upper body, bench press and seated row". Two workouts never have the same name. */
+/** "Upper body, bench press and seated row". The big exercises give the name. Two workouts never have the same one. */
 function named(days: PlannedDay[], rules: Rules, titles: Map<string, string>): { name: string; group: string }[] {
   const short = (n: string) => (titles.get(n) ?? n).split(/ [(-]|,/)[0]!.toLowerCase(), used = new Set<string>();
   return days.map((d) => {
-    const group = groupOf(d, rules), lifts = [...new Set(d.exercises.map((e) => short(e.name)))];
+    const group = groupOf(d, rules), small = (n: string) => kindOf(n, rules) === "small";
+    const lifts = [...new Set([...d.exercises.filter((e) => !small(e.name)), ...d.exercises.filter((e) => small(e.name))].map((e) => short(e.name)))];
     let name = [group, lifts.slice(0, 2).join(" and ")].filter(Boolean).join(", ");
     for (let k = 3; used.has(name) && k <= lifts.length; k++) name = `${group}, ${lifts.slice(0, k - 1).join(", ")} and ${lifts[k - 1]}`;
     for (let k = 2, first = name; used.has(name); k++) name = `${first} (${k})`;
@@ -78,7 +81,7 @@ export async function makeRoutine(wishes: Wishes, log: HevyWorkout[], options: {
   if (!start) return { ok: false, reason: `A routine has ${Object.keys(startPrograms)[0]} to ${Object.keys(startPrograms).at(-1)} workouts.` };
   const since = new Date(Date.parse(options.now) - RECENT_DAYS * 86_400_000).toISOString(), recent = log.filter((w) => w.start_time >= since);
   const plain = rulesWith(wishes.rules), settings = settingsFor(plain), logged = readLog(recent, settings).exercises, knows = recent.length >= KNOWN_FROM;
-  const rules: RuleChanges = { ...wishes.rules, cost: { ...COST, ...wishes.rules?.cost }, pace: { ...wishes.rules?.pace, fixedMinutes: wishes.rules?.pace?.fixedMinutes ?? ownMinutes(log, plain, settings, readLog(log, settings).exercises) } };
+  const rules: RuleChanges = { ...wishes.rules, cost: { ...(knows ? COST : COST_NEW), ...wishes.rules?.cost }, pace: { ...wishes.rules?.pace, fixedMinutes: wishes.rules?.pace?.fixedMinutes ?? ownMinutes(log, plain, settings, readLog(log, settings).exercises) } };
   const line = (name: string): Line => lineFor(name, plain, 2.5, logged.get(name)?.usual);
 
   const never = new Set((wishes.never ?? []).map((t) => plannerName(t, settings) ?? t));
