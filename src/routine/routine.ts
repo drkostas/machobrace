@@ -11,7 +11,7 @@ import { lighterAt, lighterWeeks, type LighterWeek } from "./lighter";
 
 /** One exercise of a saved routine. It has no weight, because the weight comes from the log on the day. */
 export interface Lift { name: string; /** The title in Hevy. */ title: string; sets: number; reps: [number, number]; rest: number; warmup: [number, number][] }
-export interface RoutineWorkout { name: string; lifts: Lift[] }
+export interface RoutineWorkout { name: string; /** Workouts with the same group can take the place of each other, for example "Legs". */ group?: string; lifts: Lift[] }
 export interface Change { at: string; workout: number; from: string; to: string; reason: SwapReason }
 
 /** Workouts in a row. The user does the next one whenever they go, so there are no weekdays. Plain data, ready to save as JSON. */
@@ -71,20 +71,37 @@ export function takeLighter(routine: Routine, from: string, take: boolean): Rout
   return { ...routine, skipped: take ? others : [...others, from] };
 }
 
-/** When each workout of the routine was done last, and which one is next. A workout counts when at least half of its exercises are in the log. */
-export function progress(routine: Routine, log: HevyWorkout[], settings = settingsFor(rulesWith(routine.rules))): { next: number; last: (string | null)[]; times: number } {
-  const last: (string | null)[] = routine.workouts.map(() => null);
-  let times = 0;
+/** When each workout of the routine was done last, and which one is next. `done` holds the workouts in the order they were done. A workout counts when at least half of its exercises are in the log. */
+export function progress(routine: Routine, log: HevyWorkout[], settings = settingsFor(rulesWith(routine.rules))): { next: number; last: (string | null)[]; times: number; done: number[] } {
+  const last: (string | null)[] = routine.workouts.map(() => null), done: number[] = [];
   const next = () => last.reduce((best, d, i) => ((d ?? "") < (last[best] ?? "") ? i : best), 0);
   for (const w of log.filter((x) => Date.parse(x.start_time) >= Date.parse(routine.made)).sort((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time))) {
     const did = new Set(w.exercises.filter((e) => e.sets.some((s) => s.type !== "warmup" && s.reps)).map((e) => plannerName(e.title, settings) ?? e.title));
     const share = routine.workouts.map((x) => x.lifts.filter((l) => did.has(l.name)).length / Math.max(1, x.lifts.length));
     const most = Math.max(...share), expected = next();
     if (most < 0.5) continue;
-    last[share[expected] === most ? expected : share.indexOf(most)] = new Date(w.start_time).toISOString();
-    times++;
+    const which = share[expected] === most ? expected : share.indexOf(most);
+    last[which] = new Date(w.start_time).toISOString();
+    done.push(which);
   }
-  return { next: next(), last, times };
+  return { next: next(), last, times: done.length, done };
+}
+
+/** A run or another sport that tires the legs. */
+export interface SportSession { sport: string; start: string; end: string }
+
+/**
+ * The workout that takes the place of heavy leg work shortly after a run, the session that is the reason, and until when.
+ * It moves the legs only once in a row, so somebody who runs every day still trains them.
+ */
+export function legsLater(routine: Routine, log: HevyWorkout[], sessions: SportSession[], now: string): { workout: number; after: SportSession; until: string } | null {
+  const rules = rulesWith(routine.rules), { hours, minutes } = rules.legsAfterSport, { next, last, done } = progress(routine, log), at = Date.parse(now);
+  const heavy = routine.workouts.map((w) => w.lifts.some((l) => isHard(l.name, rules)));
+  const others = routine.workouts.map((_, i) => i).filter((i) => !heavy[i]).sort((a, b) => (last[a] ?? "").localeCompare(last[b] ?? ""));
+  if (!heavy[next] || !others.length || (done.length > 1 && done.slice(-2).every((i) => !heavy[i]))) return null;
+  const ends = (s: SportSession) => Date.parse(s.end), counts = (s: SportSession) => ends(s) <= at && at < ends(s) + hours * 3_600_000 && ends(s) - Date.parse(s.start) >= minutes * 60_000;
+  const after = sessions.filter(counts).sort((a, b) => ends(b) - ends(a))[0];
+  return after ? { workout: others[0]!, after, until: new Date(ends(after) + hours * 3_600_000).toISOString() } : null;
 }
 
 const step = (title: string, steps: Routine["steps"]) => (/Dumbbell/.test(title) ? steps?.dumbbell ?? 2 : /Barbell/.test(title) ? steps?.barbell ?? 2.5 : undefined);
