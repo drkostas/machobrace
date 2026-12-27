@@ -16,6 +16,12 @@ const result = await planWeek({
 if (result.ok) console.log(result.plan.text, result.plan.short);
 ```
 
+Install it from its release. It is not on npm.
+
+```bash
+npm install https://github.com/drkostas/machobrace/releases/download/v0.2.0/machobrace-0.2.0.tgz
+```
+
 `plan.short` lists every muscle that stays below its goal because the time is not enough. When two wishes cannot both be met, `result.conflicts` names them.
 
 ## How it works

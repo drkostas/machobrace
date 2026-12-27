@@ -1,0 +1,19 @@
+name: Release
+
+# Releases machobrace when the version in package.json changes on main, or by hand. The release holds the
+# npm pack tarball, and an app installs it by its address. The package is not on npm.
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  release:
+    uses: drkostas/claude-ops/.github/workflows/npm-release.yml@main
+    with:
+      npm: false
