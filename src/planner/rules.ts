@@ -46,6 +46,8 @@ export interface Rules {
   similar: number;
   /** A week with fewer sets comes after `weeks` weeks with at least `workouts` workouts and no break of `rest` days. It has `days` days and this `share` of the sets. */
   lighter: { weeks: number; workouts: number; rest: number; days: number; share: number };
+  /** Heavy leg work waits when a run or another sport for the legs of at least `minutes` minutes ended less than `hours` hours ago. */
+  legsAfterSport: { hours: number; minutes: number };
   /** Exercises that may be added to one workout. */
   addedPerDay: number;
   /** An added exercise trains at most this many of the muscles below. Heavy lifts are never added to collect sets. */
@@ -127,6 +129,8 @@ export const defaultRules: Rules = {
   // 246 strength athletes took one every 5.6 weeks, for 6.4 days (Rogerson 2024, doi 10.1186/s40798-024-00691-y).
   // A week without any training cost strength (Coleman 2024, doi 10.7717/peerj.16777), so this one keeps the exercises and the weights.
   lighter: { weeks: 5, workouts: 15, rest: 7, days: 7, share: 0.5 },
+  // Legs did fewer repetitions 4 and 8 hours after endurance training, and as many as usual after 24 (Sporer 2003, 16 men, doi 10.1519/1533-4287(2003)017<0638:eoaeos>2.0.co;2).
+  legsAfterSport: { hours: 24, minutes: 20 },
   addedPerDay: 1,
   addedMuscles: 3,
   cost: { belowFloor: 20, belowTarget: 4, belowMore: 30, aboveMax: 12, missingDay: 15, noDirect: 30, droppedFirst: 60, droppedStep: 8, droppedLast: 12, replaced: 6, replacedKnown: 18, different: 20, added: 10, moved: 3, changedSet: 1, repeated: 10, twoSets: 5, twoSetsHeavy: 25, unknown: 12, seldom: 10 },

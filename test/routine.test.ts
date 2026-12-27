@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { defaultRules, isHard, lineFor, progress, replaceLift, replacements, today, toRoutine, type HevyWorkout, type Routine } from "../src";
+import { defaultRules, isHard, legsLater, lineFor, progress, replaceLift, replacements, today, toRoutine, type HevyWorkout, type Routine } from "../src";
 
 // An invented person with an invented log.
 const titles: Record<string, string> = { Squat: "Squat (Barbell)", "Leg Press": "Leg Press (Machine)", "Bench Press": "Bench Press (Barbell)", "Seated Row": "Seated Cable Row - V Grip (Cable)", "Lateral Raise": "Lateral Raise (Dumbbell)", "Hammer Curl": "Hammer Curl (Dumbbell)", "Seated Leg Curl": "Seated Leg Curl (Machine)", "Seated Calf Raise": "Seated Calf Raise", "Lat Pulldown": "Lat Pulldown (Cable)", "Triceps Pushdown": "Triceps Pushdown", "Leg Extension": "Leg Extension (Machine)" };
@@ -78,4 +78,28 @@ it("keeps a replacement for one time or for ever, as the user says", () => {
   expect(gone.workouts.flatMap((w) => w.lifts.map((l) => l.name))).not.toContain("Hammer Curl"); // it was in two workouts
   expect(gone).toMatchObject({ never: ["Hammer Curl"], changes: [{ from: "Hammer Curl", to: "Bicep Curl", reason: "missing" }] });
   expect(replacements(gone, before, 1, "Bicep Curl").map((l) => l.name)).not.toContain("Hammer Curl");
+});
+
+it("never gives an empty workout, however short the day is", () => {
+  for (const minutes of [0, 5, 10]) {
+    const t = today(routine, before, { now, workout: 1, minutes });
+    expect(t.lifts.map((l) => [l.name, l.sets])).toEqual([["Squat", 2]]);
+    expect(t.leftOut.length).toBe(2);
+    expect(t.minutes).toBeGreaterThan(minutes); // it says how long that really takes
+  }
+});
+
+it("moves heavy legs away from a run, and only once in a row", () => {
+  const run = (start: string, minutes = 40) => ({ sport: "running", start, end: new Date(Date.parse(start) + minutes * 60_000).toISOString() });
+  const one = [...before, did("2026-03-19", names(0))], ran = run("2026-03-20T06:00:00Z"); // the squat day is next
+  expect(legsLater(routine, one, [ran], now)).toEqual({ workout: 2, after: ran, until: "2026-03-21T06:40:00.000Z" });
+  expect(legsLater(routine, one, [], now)).toBeNull();
+  expect(legsLater(routine, one, [run("2026-03-19T09:19:00Z")], now)).toBeNull(); // ended 24 hours and one minute ago
+  expect(legsLater(routine, one, [run("2026-03-19T09:21:00Z")], now)).not.toBeNull();
+  expect(legsLater(routine, one, [run("2026-03-20T09:00:00Z", 19)], now)).toBeNull(); // a warm-up on the treadmill
+  expect(legsLater(routine, one, [run("2026-03-20T11:00:00Z")], now)).toBeNull(); // not over yet
+  expect(legsLater(routine, before, [ran], now)).toBeNull(); // the upper body is next anyway
+  const two = [...one, did("2026-03-20", names(2))], later = "2026-03-21T10:00:00Z";
+  expect(progress(routine, two)).toMatchObject({ next: 1, done: [0, 2] });
+  expect(legsLater(routine, two, [run("2026-03-21T06:00:00Z")], later)).toBeNull(); // the legs waited once already
 });
