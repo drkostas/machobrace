@@ -38,6 +38,8 @@ export interface Request {
   rest?: number;
   /** Exercises with the repetitions and the weight step of the user. They come before the ones of the library. */
   extra?: Line[];
+  /** The only exercises to choose from, each with its own repetitions and rest. The library and `extra` are left out. */
+  pool?: Line[];
   rules?: RuleChanges;
   /** Another solver in the place of HiGHS. */
   solver?: Solver;
@@ -123,7 +125,9 @@ export async function planWeek(request: Request): Promise<PlanResult> {
   (request.always ?? []).forEach((n, i) => hard.push([`${n} every week`, { always: request.always!.filter((_, j) => j !== i) }]));
   (request.never ?? []).forEach((n, i) => hard.push([`never ${n}`, { never: request.never!.filter((_, j) => j !== i) }]));
   const conflicts: string[] = [];
-  for (const [label, change] of hard) if (await attempt({ ...request, ...change, rules: { ...request.rules, solverSeconds: 5 } })) conflicts.push(label);
+  // On a busy computer the short time can end without an answer. Then this wish is not named, and the others still are.
+  const solverSeconds = Math.max(5, (request.rules?.solverSeconds ?? 0) / 4);
+  for (const [label, change] of hard) if (await attempt({ ...request, ...change, rules: { ...request.rules, solverSeconds } }).catch(() => null)) conflicts.push(label);
   return { ok: false, conflicts, reason: conflicts.length ? "These wishes do not fit together. The week works when one of them is left out." : "No week fits the days and the minutes." };
 }
 
@@ -133,12 +137,12 @@ async function attempt(request: Request): Promise<Plan | null> {
   const start = firstWeek(text);
   if (!start) throw new Error("This program uses a notation that the planner cannot change yet.");
   if (start.length !== request.days.length) throw new Error(`The program has ${start.length} days and the request has ${request.days.length}.`);
-  const pool = new Map(libraryExercises(start.flatMap((d) => d.lines)).map((l) => [l.name, l]));
-  for (const l of request.extra ?? []) pool.set(l.name, l);
+  const mine = request.pool ?? request.extra ?? [], pool = new Map((request.pool ? [] : libraryExercises(start.flatMap((d) => d.lines))).map((l) => [l.name, l]));
+  for (const l of mine) pool.set(l.name, l);
   for (const n of request.always ?? []) if (![...pool.keys()].some((e) => matches(e, n))) throw new Error(`The planner does not know the exercise "${n}".`);
   const allowed = (n: string) => !request.onlyKnown || !request.known || request.known.includes(n) || (request.always ?? []).some((x) => matches(n, x) && !request.known!.some((k) => matches(k, x)));
   // A line of the user keeps its own repetitions, rest and warm-up everywhere.
-  const extra = new Map((request.extra ?? []).map((l) => [l.name, l]));
+  const extra = new Map(mine.map((l) => [l.name, l]));
   const own = (l: Line): Line => { const x = extra.get(l.name) ?? l; return { ...atLeast(x, request.minReps ?? 0), rest: request.rest ?? x.rest }; };
   const lines = [...pool.values()].filter((l) => (allowed(l.name) && !(request.never ?? []).some((n) => matches(l.name, n))) || request.days.some((d) => d.done?.some((x) => x.name === l.name)));
   const all = lines.map((l) => measureCached(own(l), rules));

@@ -1,6 +1,6 @@
 import type { ISettings } from "../liftosaur/types";
 import { fixedMinutes, nextWeight, readLog, warmupSets, type HevyWorkout, type LoggedExercise, type NextWeight } from "../hevy/log";
-import { plannerName } from "../hevy/names";
+import { inHevy, plannerName } from "../hevy/names";
 import type { SwapReason } from "../hevy/swaps";
 import { checkWeek, settingsFor } from "../planner/check";
 import { libraryExercises, type Line } from "../planner/library";
@@ -45,14 +45,17 @@ const asLine = (l: Lift, sets = l.sets): Line => ({ name: l.name, sets, reps: l.
 const measure = (l: Lift, sets: number, rules: Rules, settings: ISettings) => checkWeek(render([{ name: "Day", exercises: [asLine(l, sets)] }]), rules, settings);
 const minutesFor = (l: Lift, sets: number, rules: Rules, settings: ISettings) => (sets ? measure(l, sets, rules, settings).days[0]!.minutes - rules.pace.fixedMinutes : 0);
 
+/** The minutes of the person's workouts that no set explains, with the rest that each exercise has in a routine. */
+export function ownMinutes(log: HevyWorkout[], rules: Rules, settings: ISettings, logged: Map<string, LoggedExercise>): number {
+  const rest = (title: string) => { const n = plannerName(title, settings); return n ? styleFor(n, rules, logged.get(n)?.usual).rest : 90; };
+  return fixedMinutes(log, rules, rest).minutes;
+}
+
 function context(routine: Routine, log: HevyWorkout[]) {
   let rules = rulesWith(routine.rules);
   const settings = settingsFor(rules), weeks = lighterWeeks(log.map((w) => w.start_time), routine.made, rules.lighter, routine.skipped);
   const logged = readLog(withoutLighter(routine, log, weeks, settings), settings).exercises;
-  if (routine.rules?.pace?.fixedMinutes === undefined) {
-    const rest = (title: string) => { const n = plannerName(title, settings); return n ? styleFor(n, rules, logged.get(n)?.usual).rest : 90; };
-    rules = rulesWith({ ...routine.rules, pace: { ...routine.rules?.pace, fixedMinutes: fixedMinutes(log, rules, rest).minutes } });
-  }
+  if (routine.rules?.pace?.fixedMinutes === undefined) rules = rulesWith({ ...routine.rules, pace: { ...routine.rules?.pace, fixedMinutes: ownMinutes(log, rules, settings, logged) } });
   return { rules, settings, logged, weeks };
 }
 
@@ -161,6 +164,9 @@ function withWeight(l: Lift, reps: [number, number], logged: LoggedExercise | un
   return { ...l, ...w, warmupSets: w ? warmupSets(l.warmup, w.kg, logged, sure) : [], ...(logged ? { last: { date: logged.last, sets: logged.sets } } : {}) };
 }
 
+/** The exercises of the library that Hevy has too, with the names that a log gives them. */
+export const offered = (settings: ISettings) => [...new Map(libraryExercises([]).flatMap((l) => { const h = inHevy(l.name, settings); return h ? [[h.name, h] as const] : []; })).values()];
+
 /** Other exercises for the same muscles, the most alike first. The ones from the user's own log come before all others. */
 export function replacements(routine: Routine, log: HevyWorkout[], workout: number, from: string, count = 5): Lift[] {
   const { rules, settings, logged } = context(routine, log), lifts = liftsOf(routine, workout, progress(routine, log, settings).last[workout]!);
@@ -177,7 +183,7 @@ export function replacements(routine: Routine, log: HevyWorkout[], workout: numb
   const rank = (all: Lift[]) => all.map((l) => ({ l, alike: likeness(muscles(l), target) })).filter((x) => x.alike >= 0.6).sort((a, b) => b.alike - a.alike).map((x) => x.l);
   const own = rank([...logged.values()].filter((e) => allowed(e.name)).map((e) => lift(e.name, e.hevyTitle)));
   if (own.length >= count) return own.slice(0, count);
-  return [...own, ...rank(libraryExercises([]).filter((l) => allowed(l.name) && !logged.has(l.name)).map((l) => lift(l.name, l.name)))].slice(0, count);
+  return [...own, ...rank(offered(settings).filter((l) => allowed(l.name) && !logged.has(l.name)).map((l) => lift(l.name, l.title)))].slice(0, count);
 }
 
 /** Replaces an exercise. Only the user knows why, so the reason comes from them. `busy` counts for one time, and the others for the whole routine. */

@@ -41,3 +41,13 @@ export function libraryExercises(first: Line[]): Line[] {
   }
   return [...pool.values()];
 }
+
+/** In how many programs of the library each exercise is. */
+export function inPrograms(): Map<string, number> {
+  const n = new Map<string, number>();
+  for (const p of library) {
+    const names = [...p.text.matchAll(/^([A-Z][^/#:\n{]+?) \/ /gm)].map((m) => m[1]!.replace(/\[[^\]]*\]/, "").trim());
+    for (const name of new Set(names)) n.set(name, (n.get(name) ?? 0) + 1);
+  }
+  return n;
+}
