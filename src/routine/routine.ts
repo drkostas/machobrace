@@ -45,10 +45,13 @@ const asLine = (l: Lift, sets = l.sets): Line => ({ name: l.name, sets, reps: l.
 const measure = (l: Lift, sets: number, rules: Rules, settings: ISettings) => checkWeek(render([{ name: "Day", exercises: [asLine(l, sets)] }]), rules, settings);
 const minutesFor = (l: Lift, sets: number, rules: Rules, settings: ISettings) => (sets ? measure(l, sets, rules, settings).days[0]!.minutes - rules.pace.fixedMinutes : 0);
 
-/** The minutes of the person's workouts that no set explains, with the rest that each exercise has in a routine. */
+/**
+ * The minutes of the person's workouts that no set explains, with the rest that each exercise has in a routine. At most
+ * `fixedAtMost`, because somebody who logs few sets in a long workout would get no time for the exercises.
+ */
 export function ownMinutes(log: HevyWorkout[], rules: Rules, settings: ISettings, logged: Map<string, LoggedExercise>): number {
   const rest = (title: string) => { const n = plannerName(title, settings); return n ? styleFor(n, rules, logged.get(n)?.usual).rest : 90; };
-  return fixedMinutes(log, rules, rest).minutes;
+  return Math.min(rules.pace.fixedAtMost, fixedMinutes(log, rules, rest).minutes);
 }
 
 function context(routine: Routine, log: HevyWorkout[]) {

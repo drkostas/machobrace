@@ -24,6 +24,8 @@ export interface Rules {
   pace: IWorkoutPace & {
     /** Minutes of a workout that do not depend on the sets, for example the warm-up. */
     fixedMinutes: number;
+    /** The most fixed minutes taken from the person's own log. Longer breaks than that are not part of every workout. */
+    fixedAtMost: number;
     /** Real minutes for each estimated minute. */
     scale: number;
     /** Repetitions that a set usually has above the lowest number of its range. */
@@ -110,7 +112,7 @@ export const defaultRules: Rules = {
   setsPerExercise: { min: 2, max: 4 },
   exercisesPerDay: 6,
   sameMusclePerDay: 2,
-  pace: { secondsPerRep: 7, prepareSeconds: 20, fixedMinutes: 0, scale: 1, repsAbove: 2, warmupRest: 45 },
+  pace: { secondsPerRep: 7, prepareSeconds: 20, fixedMinutes: 0, fixedAtMost: 10, scale: 1, repsAbove: 2, warmupRest: 45 },
   hard: ["Squat", "Leg Press", "Deadlift", "Good Morning", "Lunge"],
   hardPerDay: 1,
   heavy: ["Bench Press"],
