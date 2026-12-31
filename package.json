@@ -1,6 +1,6 @@
 {
   "name": "machobrace",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Plans a gym week from a known program, your days, your minutes and your wishes.",
   "license": "AGPL-3.0-only",

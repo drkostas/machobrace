@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { defaultRules, firstWeek, findProgram, inHevy, isHard, makeRoutine, replacements, settingsFor, startPrograms, today, type HevyWorkout } from "../src";
-import { offered } from "../src/routine/routine";
+import { defaultRules, firstWeek, findProgram, inHevy, isHard, makeRoutine, readLog, replacements, settingsFor, startPrograms, today, type HevyWorkout } from "../src";
+import { offered, ownMinutes } from "../src/routine/routine";
 
 const settings = settingsFor(defaultRules), now = "2026-03-20T10:00:00Z", rules = { solverSeconds: 60 };
 
@@ -29,7 +29,29 @@ it("starts each number of workouts from a program of the library that it can cha
   }
 });
 
+// The same person with the same sets, in workouts that took longer.
+const longer = (minutes: number) => log.map((w) => ({ ...w, end_time: new Date(Date.parse(w.start_time) + minutes * 60_000).toISOString() }));
+
+it("takes the minutes around the sets from the log, up to a limit", () => {
+  const own = (l: HevyWorkout[]) => ownMinutes(l, defaultRules, settings, readLog(l, settings).exercises);
+  const usual = own(longer(38)), limit = defaultRules.pace.fixedAtMost;
+  expect(usual).toBeGreaterThan(0);
+  expect(usual).toBeLessThan(limit);
+  expect(own(longer(39))).toBe(usual + 1);
+  expect(own(longer(75))).toBe(limit);
+});
+
 describe("a routine from a few answers", () => {
+  it("gives whole workouts to somebody who logs few sets in a long workout", async () => {
+    const slow = longer(90), m = await makeRoutine({ workouts: 3, minutes: 45, rules }, slow, { now });
+    if (!m.ok) throw new Error(m.reason);
+    for (const i of m.routine.workouts.keys()) {
+      const t = today(m.routine, slow, { now, workout: i, minutes: 45 });
+      expect(t.lifts.length, m.routine.workouts[i]!.name).toBeGreaterThanOrEqual(3);
+      expect(t.planned).toBeLessThanOrEqual(45);
+    }
+  }, 120_000);
+
   it("prefers what the person already does and keeps the minutes", async () => {
     const m = await makeRoutine({ workouts: 4, minutes: 45, never: ["Leg Press (Machine)"], steps: { barbell: 2.5 }, rules }, log, { now });
     if (!m.ok) throw new Error(m.reason);
